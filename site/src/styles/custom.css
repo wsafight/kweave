@@ -1,0 +1,120 @@
+/* Kweave Starlight Theme & Typography Customization */
+:root {
+  --sl-color-accent-low: #1d1242;
+  --sl-color-accent: #7f52ff;
+  --sl-color-accent-high: #d3c2ff;
+  --sl-color-bg-nav: rgba(11, 15, 25, 0.82);
+  --sl-color-bg-sidebar: #0e1320;
+  --sl-font-system: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  --sl-font-system-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sl-content-width: 52rem;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #f1ecff;
+  --sl-color-accent: #6d3df5;
+  --sl-color-accent-high: #321686;
+  --sl-color-bg-nav: rgba(255, 255, 255, 0.86);
+  --sl-color-bg-sidebar: #fafbfe;
+}
+
+/* Header glassmorphism */
+header.header {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.site-title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Sidebar polish */
+.sidebar-content a {
+  border-radius: 8px;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.sidebar-content a[aria-current='page'] {
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--sl-color-accent);
+}
+
+/* Headings & prose rhythm */
+.sl-markdown-content h2 {
+  margin-top: 2.4rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+  letter-spacing: -0.015em;
+}
+
+.sl-markdown-content h3 {
+  margin-top: 1.75rem;
+  letter-spacing: -0.01em;
+}
+
+.sl-markdown-content p,
+.sl-markdown-content li {
+  line-height: 1.75;
+}
+
+/* Tables */
+.sl-markdown-content table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 0.92rem;
+}
+
+.sl-markdown-content th {
+  background: var(--sl-color-bg-sidebar);
+  font-weight: 600;
+  text-align: left;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content td {
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+  vertical-align: top;
+}
+
+.sl-markdown-content tr:last-child td {
+  border-bottom: none;
+}
+
+.sl-markdown-content tbody tr:hover {
+  background: color-mix(in srgb, var(--sl-color-accent) 4%, transparent);
+}
+
+/* Code blocks & inline code */
+.sl-markdown-content pre {
+  border-radius: 12px;
+  border: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content code:not(pre code) {
+  border-radius: 6px;
+  padding: 0.15em 0.4em;
+  font-size: 0.86em;
+  border: 1px solid color-mix(in srgb, var(--sl-color-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--sl-color-accent) 8%, transparent);
+}
+
+/* Callouts / Asides */
+.starlight-aside {
+  border-radius: 12px;
+  border-inline-start-width: 4px;
+  padding: 1rem 1.25rem;
+}
+
+/* Badges */
+.sl-badge {
+  border-radius: 999px;
+  font-weight: 600;
+}

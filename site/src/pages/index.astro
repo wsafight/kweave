@@ -1,0 +1,1961 @@
+---
+const base = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+const withBase = (path: string) => `${base}${path.replace(/^\/+/, '')}`;
+
+const templateCode = `{
+  "schemaVersion": 1,
+  "templateId": "home_promo_card",
+  "templateHash": "sha256:9f3a1c",
+  "minEngineVersion": "0.1.0",
+  "root": {
+    "type": "column",
+    "padding": "space.md",
+    "gap": "space.sm",
+    "bg": "surface.card",
+    "radius": "radius.card",
+    "children": [
+      {
+        "type": "banner",
+        "imageUrl": "{{data.bannerUrl}}",
+        "badgeText": "限时补贴",
+        "aspectRatio": 2.5,
+        "action": {
+          "type": "navigate",
+          "url": "{{data.jumpUrl}}",
+          "fallbackUrl": "myapp://home/promo"
+        }
+      },
+      {
+        "type": "text",
+        "text": "{{data.title ?? '限时活动'}}",
+        "textStyle": "title",
+        "maxLines": 2
+      },
+      {
+        "type": "scrollRow",
+        "visible": "{{data.coupons.length > 0}}",
+        "repeat": { "for": "{{data.coupons}}", "as": "item", "key": "{{item.id}}", "maxCount": 10 },
+        "itemTemplate": {
+          "type": "coupon",
+          "amount": "{{item.amountFen | fenToYuan}}",
+          "deadlineText": "{{item.expireAt | date('MM-dd')}} 到期",
+          "action": { "type": "dispatch", "name": "claim_coupon", "params": { "couponId": "{{item.id}}" } }
+        }
+      }
+    ]
+  }
+}`;
+
+const dataCode = `{
+  "bannerUrl": "https://cdn.example.com/promo-banner.png",
+  "jumpUrl": "https://m.example.com/activity/2026",
+  "title": "双十二限时补贴",
+  "coupons": [
+    {
+      "id": "c_101",
+      "amountFen": 1500,
+      "expireAt": 1764600000000,
+      "claimed": false
+    },
+    {
+      "id": "c_102",
+      "amountFen": 550,
+      "expireAt": 1764600000000,
+      "claimed": true
+    }
+  ]
+}`;
+
+const kuiklyDslCode = `// 1. 全局初始化引擎
+val kweaveEngine = KweaveEngine.Builder()
+    .clock { currentTimeMillis() }
+    .registerBuiltinComponents(clock = { currentTimeMillis() })
+    .allowedSchemes(setOf("myapp", "https"))
+    .allowedHosts(setOf("m.example.com"))
+    .allowedDispatchNames(setOf("claim_coupon"))
+    .cacheCapacity(64)
+    .build()
+
+// 2. 在 Kuikly 原生 DSL 页面中嵌入卡片
+KweaveCard {
+    attr {
+        engine = kweaveEngine
+        templateJson = marketingTemplateJson
+        dataJson = apiResponseJson
+        actionHandler = hostActionHandler
+    }
+}`;
+
+const kuiklyComposeCode = `// 在 Kuikly Compose 页面中声明式嵌入
+KweaveComposeCard(
+    engine = kweaveEngine,
+    templateJson = marketingTemplateJson,
+    dataJson = apiResponseJson,
+    actionHandler = hostActionHandler,
+)`;
+
+const features = [
+  {
+    icon: 'shield',
+    badge: '合规边界',
+    title: '纯声明式、零热更新风险',
+    desc: '严守四档非图灵完备边界（布局与 Token、插值与纯函数管道、受限 visible 与有界 repeat、声明式 Action），无脚本解释器、无反射、不修改或 fork Kuikly 本体。',
+  },
+  {
+    icon: 'layers',
+    badge: '架构解耦',
+    title: 'Foundation / Adapter 分层',
+    desc: 'kweave-core 100% 位于 commonMain 且零 UI 依赖；双端薄适配层支持 Kuikly 原生 DSL 与 Kuikly Compose，任意基础积木与业务语义组件均可自定义注册或覆盖。',
+  },
+  {
+    icon: 'zap',
+    badge: '极致流畅',
+    title: '信息流级性能表现',
+    desc: '冷热两阶段管线 + LRU 模板缓存 + 链式 LocalFrame 零 Map 拷贝热路径；20 条 repeat 优惠券卡片实测（含 JSON 解析）平均仅 ~100 µs。',
+  },
+  {
+    icon: 'lock',
+    badge: '工程防御',
+    title: '四道安全防线与三级降级',
+    desc: '内置 Payload / 深度 / 节点数 / 表达式步数配额、URL 与 Action 白名单（防钓鱼与注入）、服务端能力协商头与节点级 fallback 降级。',
+  },
+];
+
+const comparisons = [
+  {
+    dimension: '发版与上线周期',
+    native: '需走应用商店提审（天~周）',
+    h5: '随时发布',
+    hotfix: '随时发布',
+    kweave: '分钟级下发，免发版',
+  },
+  {
+    dimension: '应用商店合规性',
+    native: '完全合规',
+    h5: '完全合规',
+    hotfix: '存在 3.2.2 拒审/下架风险',
+    kweave: '纯声明式数据，完全合规',
+  },
+  {
+    dimension: '信息流滚动性能',
+    native: '原生 60/120fps',
+    h5: 'WebView 初始化与内存开销高',
+    hotfix: 'JS Bridge 通信与 GC 抖动',
+    kweave: '原生组件树 + ~100 µs 热求值',
+  },
+  {
+    dimension: '多端主题与设计规范',
+    native: '各端分别维护',
+    h5: '难以无缝跟随原生深浅色',
+    hotfix: '样式自由度过高易失控',
+    kweave: 'Design Token 强约束，自动适配暗黑',
+  },
+];
+
+const modules = [
+  {
+    name: 'kweave-core',
+    role: 'Foundation 核心引擎',
+    badge: '必选',
+    badgeType: 'required',
+    desc: '100% commonMain、零 expect/actual。包含冷路径 Compiler、LRU Cache、热路径 Evaluator、CardController 生命周期保护、安全策略、Telemetry 与 Schema 导出器。',
+  },
+  {
+    name: 'kweave-kuikly-core',
+    role: 'Kuikly 原生 DSL 适配层',
+    badge: '按需',
+    badgeType: 'optional',
+    desc: '对接 com.tencent.kuikly-open:core，内置 14 个冻结基础积木渲染、KweaveCard 组件、语义组件 SPI 与基础积木覆盖 SPI。',
+  },
+  {
+    name: 'kweave-kuikly-compose',
+    role: 'Kuikly Compose 适配层',
+    badge: '按需',
+    badgeType: 'optional',
+    desc: '对接 com.tencent.kuikly-open:compose，提供 @Composable KweaveComposeCard，内置冷热分离 LaunchedEffect 与自动销毁管理。',
+  },
+  {
+    name: 'kweave-components',
+    role: '参考语义组件 + CLI 工具',
+    badge: '可选',
+    badgeType: 'extra',
+    desc: '提供 coupon / countdown / banner / collapsible / skeleton 参考业务组件实现，以及 exportKweaveSchema 与 validateKweaveTemplate Gradle 任务。',
+  },
+];
+
+const docLinks = [
+  {
+    tag: '开始使用',
+    title: '快速上手',
+    desc: '3 分钟完成依赖接入、引擎初始化、卡片嵌入与本地 CLI 校验。',
+    href: withBase('docs/getting-started/'),
+  },
+  {
+    tag: '开始使用',
+    title: '后端 JSON 契约与校验',
+    desc: '模板与数据分离下发、4 条后端接入约定与 JSON Schema CI 强校验。',
+    href: withBase('docs/backend-contract/'),
+  },
+  {
+    tag: '组件与主题',
+    title: '内置组件与 Pure Pipes',
+    desc: '5 个内置语义组件 Props 清单与 4 个白名单纯函数格式化管道参考。',
+    href: withBase('docs/builtin-components/'),
+  },
+  {
+    tag: '组件与主题',
+    title: '主题定制与 Design Token',
+    desc: '完整默认 Light / Dark Token 表、自定义品牌主题与暗黑模式适配。',
+    href: withBase('docs/theming-and-tokens/'),
+  },
+  {
+    tag: '核心规范',
+    title: 'DSL 规范与设计系统',
+    desc: '14 个基础积木、四档声明式语法、Formal EBNF 与三级降级机制。',
+    href: withBase('docs/dsl-spec/'),
+  },
+  {
+    tag: '工程化',
+    title: '可观测性、调试与性能',
+    desc: 'KweaveTelemetry 监控指标、KweaveInspector 树快照与 Feed 调优清单。',
+    href: withBase('docs/observability-and-debugging/'),
+  },
+];
+
+const previewScenarios = {
+  promo: {
+    label: '营销补贴卡',
+    templateId: 'home_promo_card',
+    latency: '92 µs',
+    nodes: 9,
+    snippet: `{
+  "type": "column",
+  "bg": "surface.card",
+  "radius": "radius.card",
+  "children": [
+    { "type": "banner", "badgeText": "限时补贴", "aspectRatio": 2.5 },
+    { "type": "text", "text": "{{data.title}}", "textStyle": "title" },
+    {
+      "type": "scrollRow",
+      "repeat": { "for": "{{data.coupons}}", "as": "item", "maxCount": 10 },
+      "itemTemplate": {
+        "type": "coupon",
+        "amount": "{{item.amountFen | fenToYuan}}",
+        "deadlineText": "{{item.expireAt | date('MM-dd')}} 到期"
+      }
+    }
+  ]
+}`,
+  },
+  flash: {
+    label: '闪购倒计时',
+    templateId: 'flash_sale_banner',
+    latency: '64 µs',
+    nodes: 6,
+    snippet: `{
+  "type": "column",
+  "bg": "surface.card",
+  "radius": "radius.card",
+  "children": [
+    {
+      "type": "row",
+      "children": [
+        { "type": "badge", "text": "整点秒杀" },
+        { "type": "countdown", "deadline": "{{data.endAt}}", "prefix": "距结束" }
+      ]
+    },
+    { "type": "text", "text": "KMP 旗舰开发套装 · 限量直降", "textStyle": "title" },
+    { "type": "progress", "value": 0.78 },
+    { "type": "button", "text": "立即抢购 ¥299", "action": { "type": "navigate", "url": "myapp://flash/1024" } }
+  ]
+}`,
+  },
+  vip: {
+    label: '会员折展权益',
+    templateId: 'vip_benefit_card',
+    latency: '71 µs',
+    nodes: 7,
+    snippet: `{
+  "type": "column",
+  "bg": "surface.card",
+  "radius": "radius.card",
+  "children": [
+    { "type": "text", "text": "年度会员专享权益", "textStyle": "title" },
+    { "type": "text", "text": "已累计为您节省 {{data.savedCount | numberCompact}} 元", "textStyle": "caption" },
+    {
+      "type": "collapsible",
+      "title": "收起权益细则",
+      "collapsedTitle": "展开 3 项专享权益",
+      "defaultExpanded": false,
+      "content": { "type": "column", "children": [ ... ] }
+    }
+  ]
+}`,
+  },
+};
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kweave — 面向 Kuikly 生态的纯 KMP 服务端驱动布局引擎</title>
+    <meta
+      name="description"
+      content="Kweave（Kuikly + Weave）是面向 Kuikly 生态的纯 Kotlin Multiplatform (KMP) 服务端驱动布局引擎（Server-Driven UI），让营销卡片、运营位、信息流嵌卡免发版、免热更新。"
+    />
+    <link rel="icon" type="image/svg+xml" href={withBase('favicon.svg')} />
+    <script is:inline>
+      (() => {
+        const stored = localStorage.getItem('starlight-theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const theme = stored === 'light' || stored === 'dark' ? stored : (prefersDark ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a class="brand" href={withBase('')}>
+          <img src={withBase('favicon.svg')} alt="Kweave Logo" width="28" height="28" />
+          <span>Kweave</span>
+          <span class="version-chip">v0.1</span>
+        </a>
+        <nav class="nav-links" aria-label="主导航">
+          <a href={withBase('docs/getting-started/')}>快速上手</a>
+          <a href={withBase('docs/builtin-components/')}>内置组件</a>
+          <a href={withBase('docs/dsl-spec/')}>DSL 规范</a>
+          <a href={withBase('docs/architecture/')}>技术架构</a>
+          <a href={withBase('docs/security-and-compliance/')}>安全合规</a>
+        </nav>
+        <div class="nav-actions">
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅色主题" title="切换深浅色主题">
+            <svg class="sun-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="moon-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+          </button>
+          <a
+            class="github-link"
+            href="https://github.com/wsafight/kweave"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"></path>
+            </svg>
+            <span class="github-text">GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-grid-bg" aria-hidden="true"></div>
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="eyebrow">
+              <span class="dot"></span>
+              <span>Kuikly + Weave · Server-Driven UI for KMP</span>
+            </div>
+            <h1>
+              将服务端声明式 JSON<br />
+              <span class="gradient-text">编织为 Kuikly 原生组件树</span>
+            </h1>
+            <p class="hero-lead">
+              面向 <strong>Kuikly</strong> 生态的纯 Kotlin Multiplatform 服务端驱动布局引擎。
+              让营销卡片、运营位、信息流嵌卡与金刚位<strong>免发版、免热更新</strong>，
+              同时严守应用商店合规与信息流级性能底线。
+            </p>
+            <div class="badges">
+              <span class="pill">Kotlin 2.0.21 (K2)</span>
+              <span class="pill">Android · iOS · HarmonyOS · JVM</span>
+              <span class="pill">Kuikly 2.x 兼容</span>
+              <span class="pill">Apache 2.0</span>
+            </div>
+            <div class="cta-row">
+              <a class="btn btn-primary" href={withBase('docs/getting-started/')}>
+                3 分钟快速上手
+                <span aria-hidden="true">→</span>
+              </a>
+              <a class="btn btn-secondary" href={withBase('docs/dsl-spec/')}>
+                阅读 DSL 规范
+              </a>
+              <a class="btn btn-ghost" href="#live-preview">
+                交互式预览
+              </a>
+            </div>
+          </div>
+
+          <div class="code-card">
+            <div class="code-chrome">
+              <div class="window-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="code-tabs" role="tablist" aria-label="代码示例切换">
+                <button class="code-tab active" role="tab" aria-selected="true" data-target="tab-template">template.json</button>
+                <button class="code-tab" role="tab" aria-selected="false" data-target="tab-data">data.json</button>
+                <button class="code-tab" role="tab" aria-selected="false" data-target="tab-dsl">Kuikly DSL</button>
+                <button class="code-tab" role="tab" aria-selected="false" data-target="tab-compose">Compose</button>
+              </div>
+              <button id="copy-code-btn" class="copy-btn" type="button" title="复制当前代码">
+                复制
+              </button>
+            </div>
+            <div class="code-panels">
+              <pre id="tab-template" class="code-panel active"><code>{templateCode}</code></pre>
+              <pre id="tab-data" class="code-panel"><code>{dataCode}</code></pre>
+              <pre id="tab-dsl" class="code-panel"><code>{kuiklyDslCode}</code></pre>
+              <pre id="tab-compose" class="code-panel"><code>{kuiklyComposeCode}</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="metrics">
+        <div class="container metrics-grid">
+          <div class="metric-item">
+            <div class="metric-val">~100 µs</div>
+            <div class="metric-label">20 条 repeat 列表卡片热求值均值（含 JSON 解析）</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-val">0</div>
+            <div class="metric-label">脚本解释器与反射依赖，零热更新审核风险</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-val">14 + SPI</div>
+            <div class="metric-label">冻结基础积木 + 可插拔业务语义组件与 UI 覆盖</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-val">100%</div>
+            <div class="metric-label">kweave-core 纯 KMP commonMain，零 expect/actual</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Live Preview -->
+      <section id="live-preview" class="section">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Interactive Preview</div>
+            <h2>声明式 JSON → 原生卡片实时对照</h2>
+            <p>切换典型运营场景，体验 Design Token 自动跟随深浅色主题、优惠券领取交互、局部倒计时与折展容器。</p>
+          </div>
+
+          <div class="preview-shell">
+            <div class="preview-toolbar">
+              <div class="scenario-tabs" role="tablist" aria-label="预览场景切换">
+                <button class="scenario-btn active" data-scenario="promo" role="tab" aria-selected="true">营销补贴卡</button>
+                <button class="scenario-btn" data-scenario="flash" role="tab" aria-selected="false">闪购倒计时</button>
+                <button class="scenario-btn" data-scenario="vip" role="tab" aria-selected="false">会员折展权益</button>
+              </div>
+              <div class="preview-telemetry">
+                <span class="telemetry-chip"><span class="live-dot"></span> LRU Cache Hit</span>
+                <span class="telemetry-chip" id="preview-latency">热求值 ~92 µs</span>
+                <span class="telemetry-chip" id="preview-nodes">9 Nodes</span>
+              </div>
+            </div>
+
+            <div class="preview-split">
+              <div class="preview-code-pane">
+                <div class="pane-label">服务端下发 DSL 片段</div>
+                <pre id="preview-json-promo" class="preview-json active"><code>{previewScenarios.promo.snippet}</code></pre>
+                <pre id="preview-json-flash" class="preview-json"><code>{previewScenarios.flash.snippet}</code></pre>
+                <pre id="preview-json-vip" class="preview-json"><code>{previewScenarios.vip.snippet}</code></pre>
+              </div>
+
+              <div class="preview-device-pane">
+                <div class="pane-label">Kuikly 原生卡片渲染效果（可点击交互）</div>
+                <div class="phone-stage">
+                  <!-- Scenario 1: Promo Card -->
+                  <div id="stage-promo" class="kw-card stage-panel active">
+                    <div class="kw-banner">
+                      <span class="kw-badge-corner">限时补贴</span>
+                      <div class="kw-banner-title">双十二年度盛典</div>
+                      <div class="kw-banner-sub">跨店满 300 减 50 · 端侧原生秒开</div>
+                    </div>
+                    <div class="kw-title">双十二限时补贴 · 精选会场</div>
+                    <div class="kw-coupon-row">
+                      <button class="kw-coupon" type="button" data-coupon-toggle>
+                        <div class="kw-coupon-amount">¥<strong>15</strong></div>
+                        <div class="kw-coupon-meta">12-12 到期</div>
+                        <span class="kw-coupon-cta">立即领取</span>
+                      </button>
+                      <button class="kw-coupon claimed" type="button" data-coupon-toggle>
+                        <div class="kw-coupon-amount">¥<strong>5.5</strong></div>
+                        <div class="kw-coupon-meta">12-12 到期</div>
+                        <span class="kw-coupon-cta">已领取</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Scenario 2: Flash Sale -->
+                  <div id="stage-flash" class="kw-card stage-panel">
+                    <div class="kw-row-between">
+                      <span class="kw-pill-brand">整点秒杀</span>
+                      <span class="kw-countdown">距结束 <strong id="demo-countdown">01:42:18</strong></span>
+                    </div>
+                    <div class="kw-title">KMP 旗舰开发套装 · 限量直降</div>
+                    <div class="kw-progress-wrap">
+                      <div class="kw-progress-bar"><div class="kw-progress-fill" style="width: 78%"></div></div>
+                      <span class="kw-caption">已抢 78%</span>
+                    </div>
+                    <div class="kw-btn-primary">立即抢购 ¥299</div>
+                  </div>
+
+                  <!-- Scenario 3: VIP Collapsible -->
+                  <div id="stage-vip" class="kw-card stage-panel">
+                    <div class="kw-row-between">
+                      <div class="kw-title" style="margin:0;">年度会员专享权益</div>
+                      <span class="kw-pill-brand">PRO</span>
+                    </div>
+                    <div class="kw-caption">已累计为您节省 1.3万 元（经 <code>numberCompact</code> 管道格式化）</div>
+                    <div class="kw-collapsible">
+                      <button id="demo-collapsible-btn" class="kw-collapsible-trigger" type="button" aria-expanded="false">
+                        <span id="demo-collapsible-label">展开 3 项专享权益</span>
+                        <span class="kw-chevron" aria-hidden="true">▾</span>
+                      </button>
+                      <div id="demo-collapsible-body" class="kw-collapsible-body" hidden>
+                        <div class="kw-benefit-item">• 每月 4 张无门槛 15 元补贴券</div>
+                        <div class="kw-benefit-item">• 极速退款与专属 1v1 客服通道</div>
+                        <div class="kw-benefit-item">• 全场自营商品 95 折叠加优惠</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Core Principles</div>
+            <h2>为什么选择 Kweave？</h2>
+            <p>在合规性、原生流畅体验与运营交付速度之间取得工程最优解。</p>
+          </div>
+          <div class="card-grid cols-2">
+            {features.map((f) => (
+              <article class="card feature-card">
+                <div class="feature-top">
+                  <span class="card-kicker">{f.badge}</span>
+                </div>
+                <h3>{f.title}</h3>
+                <p>{f.desc}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Architecture</div>
+            <h2>冷热分离两阶段渲染管线</h2>
+            <p>同模板仅在冷路径编译一次并进入 LRU 缓存，列表滚动复用时仅运行零拷贝热求值。</p>
+          </div>
+          <div class="pipeline">
+            <div class="pipe-stage">
+              <div class="pipe-tag">服务端 / CDN</div>
+              <h3>Template + Data 分离下发</h3>
+              <p>模板 JSON 放 CDN/本地长缓存；业务接口仅下发 <code>templateId</code> + <code>templateHash</code> + 动态数据。</p>
+            </div>
+            <div class="pipe-arrow" aria-hidden="true">→</div>
+            <div class="pipe-stage cold">
+              <div class="pipe-tag">冷路径 · 仅编译 1 次</div>
+              <h3>Compiler &amp; LRU Cache</h3>
+              <p>零分配 UTF-8 字节配额检查、容错反序列化、预编译插值段与 EBNF AST，存入 LRU 缓存。</p>
+            </div>
+            <div class="pipe-arrow" aria-hidden="true">→</div>
+            <div class="pipe-stage hot">
+              <div class="pipe-tag">热路径 · ~100 µs</div>
+              <h3>Evaluator 求值树</h3>
+              <p>链式 LocalFrame 零 Map 拷贝，执行插值、PurePipes、<code>visible</code> 与有界 <code>repeat</code>，产出不可变 <code>EvaluatedNode</code>。</p>
+            </div>
+            <div class="pipe-arrow" aria-hidden="true">→</div>
+            <div class="pipe-stage">
+              <div class="pipe-tag">渲染适配层</div>
+              <h3>Kuikly 原生 / Compose</h3>
+              <p>薄适配层映射至 <code>kweave-kuikly-core</code>、<code>kweave-kuikly-compose</code> 或宿主自定义渲染器。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Trade-offs</div>
+            <h2>与其他动态化方案对比</h2>
+            <p>精准聚焦「营销卡片、运营位、信息流嵌卡」场景，不越界做动态脚本热更新。</p>
+          </div>
+          <div class="table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>评估维度</th>
+                  <th>传统原生发版</th>
+                  <th>H5 / WebView</th>
+                  <th>动态脚本 / 热更新</th>
+                  <th class="highlight-col">Kweave（SDUI）</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparisons.map((row) => (
+                  <tr>
+                    <td class="dim-cell">{row.dimension}</td>
+                    <td>{row.native}</td>
+                    <td>{row.h5}</td>
+                    <td>{row.hotfix}</td>
+                    <td class="highlight-col">{row.kweave}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Modular Design</div>
+            <h2>按需引入的模块化架构</h2>
+            <p>核心引擎与 UI 框架彻底解耦，只引入你的项目真正需要的模块。</p>
+          </div>
+          <div class="card-grid cols-2">
+            {modules.map((m) => (
+              <article class="card module-card">
+                <div class="module-top">
+                  <code class="module-name">{m.name}</code>
+                  <span class={`mod-badge ${m.badgeType}`}>{m.badge}</span>
+                </div>
+                <div class="module-role">{m.role}</div>
+                <p>{m.desc}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Documentation</div>
+            <h2>深入阅读文档</h2>
+            <p>从 3 分钟接入指南到内置组件、主题 Token、可观测性与商店合规论证，一站式查阅。</p>
+          </div>
+          <div class="card-grid cols-3">
+            {docLinks.map((d) => (
+              <a class="card link-card" href={d.href}>
+                <span class="doc-tag">{d.tag}</span>
+                <h3>
+                  {d.title}
+                  <span class="arrow" aria-hidden="true">→</span>
+                </h3>
+                <p>{d.desc}</p>
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src={withBase('favicon.svg')} alt="Kweave" width="22" height="22" />
+          <span>Kweave · Pure KMP Server-Driven UI Engine for Kuikly</span>
+        </div>
+        <div class="footer-links">
+          <a href={withBase('docs/getting-started/')}>快速上手</a>
+          <a href={withBase('docs/builtin-components/')}>内置组件</a>
+          <a href={withBase('docs/dsl-spec/')}>DSL 规范</a>
+          <a href={withBase('docs/roadmap/')}>路线图</a>
+          <a href="https://github.com/wsafight/kweave" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <span>Apache 2.0</span>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        // Theme toggle
+        const toggle = document.getElementById('theme-toggle');
+        toggle?.addEventListener('click', () => {
+          const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+          const next = current === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          localStorage.setItem('starlight-theme', next);
+        });
+
+        // Hero code tabs
+        const tabs = document.querySelectorAll('.code-tab');
+        const panels = document.querySelectorAll('.code-panel');
+        tabs.forEach((tab) => {
+          tab.addEventListener('click', () => {
+            const target = tab.getAttribute('data-target');
+            tabs.forEach((t) => {
+              const isSelected = t === tab;
+              t.classList.toggle('active', isSelected);
+              t.setAttribute('aria-selected', String(isSelected));
+            });
+            panels.forEach((p) => {
+              p.classList.toggle('active', p.id === target);
+            });
+          });
+        });
+
+        // Copy active code
+        const copyBtn = document.getElementById('copy-code-btn');
+        copyBtn?.addEventListener('click', async () => {
+          const activePanel = document.querySelector('.code-panel.active code');
+          if (!activePanel) return;
+          try {
+            await navigator.clipboard.writeText(activePanel.textContent || '');
+            copyBtn.textContent = '已复制 ✓';
+            setTimeout(() => {
+              copyBtn.textContent = '复制';
+            }, 1500);
+          } catch {
+            copyBtn.textContent = '复制失败';
+            setTimeout(() => {
+              copyBtn.textContent = '复制';
+            }, 1500);
+          }
+        });
+
+        // Interactive Preview Scenarios
+        const metaMap = {
+          promo: { latency: '热求值 ~92 µs', nodes: '9 Nodes' },
+          flash: { latency: '热求值 ~64 µs', nodes: '6 Nodes' },
+          vip: { latency: '热求值 ~71 µs', nodes: '7 Nodes' },
+        };
+        const scenarioBtns = document.querySelectorAll('.scenario-btn');
+        const jsonPanels = document.querySelectorAll('.preview-json');
+        const stagePanels = document.querySelectorAll('.stage-panel');
+        const latencyEl = document.getElementById('preview-latency');
+        const nodesEl = document.getElementById('preview-nodes');
+
+        scenarioBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-scenario');
+            scenarioBtns.forEach((b) => {
+              const active = b === btn;
+              b.classList.toggle('active', active);
+              b.setAttribute('aria-selected', String(active));
+            });
+            jsonPanels.forEach((p) => p.classList.toggle('active', p.id === `preview-json-${key}`));
+            stagePanels.forEach((s) => s.classList.toggle('active', s.id === `stage-${key}`));
+            if (key && metaMap[key]) {
+              if (latencyEl) latencyEl.textContent = metaMap[key].latency;
+              if (nodesEl) nodesEl.textContent = metaMap[key].nodes;
+            }
+          });
+        });
+
+        // Coupon interactive toggle
+        document.querySelectorAll('[data-coupon-toggle]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const isClaimed = btn.classList.toggle('claimed');
+            const cta = btn.querySelector('.kw-coupon-cta');
+            if (cta) cta.textContent = isClaimed ? '已领取' : '立即领取';
+          });
+        });
+
+        // Collapsible interactive toggle
+        const colBtn = document.getElementById('demo-collapsible-btn');
+        const colBody = document.getElementById('demo-collapsible-body');
+        const colLabel = document.getElementById('demo-collapsible-label');
+        colBtn?.addEventListener('click', () => {
+          const expanded = colBtn.getAttribute('aria-expanded') === 'true';
+          colBtn.setAttribute('aria-expanded', String(!expanded));
+          colBtn.classList.toggle('open', !expanded);
+          if (colBody) colBody.hidden = expanded;
+          if (colLabel) colLabel.textContent = expanded ? '展开 3 项专享权益' : '收起权益细则';
+        });
+
+        // Self-ticking countdown demo
+        const cdEl = document.getElementById('demo-countdown');
+        let remain = 1 * 3600 + 42 * 60 + 18;
+        setInterval(() => {
+          remain = remain > 0 ? remain - 1 : 3600;
+          const h = String(Math.floor(remain / 3600)).padStart(2, '0');
+          const m = String(Math.floor((remain % 3600) / 60)).padStart(2, '0');
+          const s = String(remain % 60).padStart(2, '0');
+          if (cdEl) cdEl.textContent = `${h}:${m}:${s}`;
+        }, 1000);
+      })();
+    </script>
+  </body>
+</html>
+
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-alt: #f7f9fc;
+    --bg-card: #ffffff;
+    --bg-code: #0d1323;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --border: #e2e8f0;
+    --accent: #7f52ff;
+    --accent-2: #0ea5e9;
+    --accent-3: #10b981;
+    --brand-orange: #ff5500;
+    --pill-bg: #f1f5f9;
+    --shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+    --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.1);
+  }
+
+  :root[data-theme='dark'] {
+    --bg: #090d16;
+    --bg-alt: #0e1424;
+    --bg-card: #121a2e;
+    --bg-code: #070b14;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border: #1e293b;
+    --brand-orange: #ff6a1f;
+    --pill-bg: #1e293b;
+    --shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.48);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  code,
+  pre {
+    font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Nav */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .nav-inner {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 1.125rem;
+    letter-spacing: -0.02em;
+  }
+
+  .version-chip {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  .nav-links a {
+    transition: color 0.16s ease;
+  }
+
+  .nav-links a:hover {
+    color: var(--text);
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
+  }
+
+  .icon-btn:hover {
+    border-color: var(--accent);
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  :root[data-theme='dark'] .sun-icon { display: block; }
+  :root[data-theme='dark'] .moon-icon { display: none; }
+  :root[data-theme='light'] .sun-icon { display: none; }
+  :root[data-theme='light'] .moon-icon { display: block; }
+
+  .github-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    font-size: 0.88rem;
+    font-weight: 500;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .github-link:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  /* Hero */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 78px 0 68px;
+  }
+
+  .hero-grid-bg {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(color-mix(in srgb, var(--text-muted) 20%, transparent) 1px, transparent 1px);
+    background-size: 24px 24px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 85%);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 85%);
+    pointer-events: none;
+  }
+
+  .hero-glow {
+    position: absolute;
+    inset: -140px 0 auto;
+    height: 460px;
+    background:
+      radial-gradient(circle at 22% 32%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 46%),
+      radial-gradient(circle at 78% 24%, color-mix(in srgb, var(--accent-2) 18%, transparent), transparent 46%);
+    pointer-events: none;
+  }
+
+  .hero-grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: 40px;
+    align-items: center;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 11%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 20px;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+
+  h1 {
+    margin: 0 0 18px;
+    font-size: clamp(2.1rem, 3.8vw, 3.15rem);
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    font-weight: 800;
+  }
+
+  .gradient-text {
+    background: linear-gradient(120deg, var(--accent) 0%, var(--accent-2) 55%, var(--accent-3) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hero-lead {
+    margin: 0 0 22px;
+    font-size: 1.05rem;
+    color: var(--text-muted);
+    max-width: 560px;
+  }
+
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 28px;
+  }
+
+  .pill {
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--pill-bg);
+    border: 1px solid var(--border);
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  .cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.94rem;
+    transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+
+  .btn:hover {
+    transform: translateY(-1px);
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #6234e8);
+    color: #ffffff;
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 34%, transparent);
+  }
+
+  .btn-primary:hover {
+    box-shadow: 0 14px 28px color-mix(in srgb, var(--accent) 44%, transparent);
+  }
+
+  .btn-secondary {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--accent);
+  }
+
+  .btn-ghost {
+    color: var(--text-muted);
+    padding: 0 14px;
+  }
+
+  .btn-ghost:hover {
+    color: var(--accent);
+  }
+
+  /* Hero Code Card */
+  .code-card {
+    background: var(--bg-code);
+    border: 1px solid #1e293b;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .code-chrome {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #1e293b;
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .window-dots {
+    display: inline-flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .window-dots span {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #334155;
+  }
+
+  .window-dots span:nth-child(1) { background: #ef4444; opacity: 0.85; }
+  .window-dots span:nth-child(2) { background: #f59e0b; opacity: 0.85; }
+  .window-dots span:nth-child(3) { background: #10b981; opacity: 0.85; }
+
+  .code-tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    flex: 1;
+  }
+
+  .code-tab {
+    border: 0;
+    background: transparent;
+    color: #94a3b8;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .code-tab:hover {
+    color: #e2e8f0;
+  }
+
+  .code-tab.active {
+    background: rgba(127, 82, 255, 0.22);
+    color: #ffffff;
+  }
+
+  .copy-btn {
+    flex-shrink: 0;
+    border: 1px solid #334155;
+    background: rgba(255, 255, 255, 0.04);
+    color: #cbd5e1;
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: border-color 0.16s, color 0.16s;
+  }
+
+  .copy-btn:hover {
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  .code-panels {
+    height: 410px;
+    overflow: auto;
+    padding: 16px 18px;
+  }
+
+  .code-panel {
+    display: none;
+    margin: 0;
+    font-size: 0.81rem;
+    line-height: 1.62;
+    color: #e2e8f0;
+    white-space: pre;
+  }
+
+  .code-panel.active {
+    display: block;
+  }
+
+  /* Metrics */
+  .metrics {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-alt);
+    padding: 32px 0;
+  }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .metric-val {
+    font-size: 1.8rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    background: linear-gradient(120deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 4px;
+  }
+
+  .metric-label {
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  /* Sections */
+  .section {
+    padding: 76px 0;
+  }
+
+  .section-alt {
+    background: var(--bg-alt);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-head {
+    max-width: 680px;
+    margin-bottom: 36px;
+  }
+
+  .section-kicker {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .section-head h2 {
+    margin: 0 0 10px;
+    font-size: clamp(1.55rem, 2.6vw, 2.05rem);
+    letter-spacing: -0.025em;
+    font-weight: 750;
+  }
+
+  .section-head p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 1rem;
+  }
+
+  /* Interactive Preview */
+  .preview-shell {
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .preview-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-alt);
+  }
+
+  .scenario-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .scenario-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .scenario-btn:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .scenario-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  .preview-telemetry {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .telemetry-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-3);
+    box-shadow: 0 0 8px var(--accent-3);
+  }
+
+  .preview-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
+
+  .preview-code-pane {
+    background: var(--bg-code);
+    padding: 18px 20px;
+    border-right: 1px solid var(--border);
+    overflow: auto;
+  }
+
+  .preview-code-pane .pane-label {
+    color: #94a3b8;
+  }
+
+  .pane-label {
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .preview-json {
+    display: none;
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.62;
+    color: #e2e8f0;
+    white-space: pre;
+  }
+
+  .preview-json.active {
+    display: block;
+  }
+
+  .preview-device-pane {
+    padding: 18px 22px 24px;
+    display: flex;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--bg-alt) 60%, var(--bg));
+  }
+
+  .phone-stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 0;
+  }
+
+  .kw-card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+
+  .stage-panel {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .stage-panel.active {
+    display: flex;
+  }
+
+  .kw-banner {
+    position: relative;
+    border-radius: 12px;
+    padding: 20px 16px;
+    background: linear-gradient(135deg, #ff5500 0%, #ff8a3d 60%, #ffb066 100%);
+    color: #ffffff;
+    overflow: hidden;
+  }
+
+  .kw-badge-corner {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.24);
+    margin-bottom: 8px;
+  }
+
+  .kw-banner-title {
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  .kw-banner-sub {
+    font-size: 0.78rem;
+    opacity: 0.92;
+    margin-top: 4px;
+  }
+
+  .kw-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .kw-caption {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+
+  .kw-coupon-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kw-coupon {
+    border: 1px solid color-mix(in srgb, var(--brand-orange) 36%, transparent);
+    background: color-mix(in srgb, var(--brand-orange) 8%, var(--bg-card));
+    border-radius: 12px;
+    padding: 10px 12px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--text);
+    transition: transform 0.14s ease, opacity 0.14s ease, border-color 0.14s ease;
+  }
+
+  .kw-coupon:hover {
+    transform: translateY(-1px);
+  }
+
+  .kw-coupon-amount {
+    color: var(--brand-orange);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  .kw-coupon-amount strong {
+    font-size: 1.35rem;
+  }
+
+  .kw-coupon-meta {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+
+  .kw-coupon-cta {
+    margin-top: 4px;
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--brand-orange);
+    color: #ffffff;
+  }
+
+  .kw-coupon.claimed {
+    opacity: 0.65;
+    border-color: var(--border);
+    background: var(--pill-bg);
+  }
+
+  .kw-coupon.claimed .kw-coupon-cta {
+    background: var(--text-muted);
+  }
+
+  .kw-row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .kw-pill-brand {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--brand-orange) 14%, transparent);
+    color: var(--brand-orange);
+  }
+
+  .kw-countdown {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kw-countdown strong {
+    color: var(--brand-orange);
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  .kw-progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .kw-progress-bar {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--pill-bg);
+    overflow: hidden;
+  }
+
+  .kw-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--brand-orange), #ff9248);
+  }
+
+  .kw-btn-primary {
+    text-align: center;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.9rem;
+    background: var(--brand-orange);
+    color: #ffffff;
+  }
+
+  .kw-collapsible {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .kw-collapsible-trigger {
+    width: 100%;
+    border: 0;
+    background: var(--bg-alt);
+    color: var(--text);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .kw-chevron {
+    transition: transform 0.18s ease;
+  }
+
+  .kw-collapsible-trigger.open .kw-chevron {
+    transform: rotate(180deg);
+  }
+
+  .kw-collapsible-body {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+
+  .kw-collapsible-body[hidden] {
+    display: none;
+  }
+
+  /* Cards */
+  .card-grid {
+    display: grid;
+    gap: 20px;
+  }
+
+  .cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+    transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .card:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  }
+
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 1.12rem;
+    letter-spacing: -0.015em;
+  }
+
+  .card p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.93rem;
+  }
+
+  .card-kicker {
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  /* Pipeline */
+  .pipeline {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .pipe-stage {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pipe-stage.cold {
+    border-color: color-mix(in srgb, var(--accent-2) 45%, var(--border));
+  }
+
+  .pipe-stage.hot {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  }
+
+  .pipe-tag {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .pipe-stage h3 {
+    margin: 0;
+    font-size: 1.02rem;
+  }
+
+  .pipe-stage p {
+    margin: 0;
+    font-size: 0.87rem;
+    color: var(--text-muted);
+  }
+
+  .pipe-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  /* Comparison Table */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow);
+  }
+
+  .compare-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
+  }
+
+  .compare-table th,
+  .compare-table td {
+    padding: 14px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .compare-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .compare-table th {
+    font-weight: 700;
+    background: var(--bg-alt);
+    color: var(--text);
+  }
+
+  .compare-table td {
+    color: var(--text-muted);
+  }
+
+  .compare-table .dim-cell {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .compare-table .highlight-col {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Modules */
+  .module-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .module-name {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .module-role {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .mod-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+
+  .mod-badge.required {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+  }
+
+  .mod-badge.optional {
+    background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+    color: var(--accent-2);
+  }
+
+  .mod-badge.extra {
+    background: color-mix(in srgb, var(--accent-3) 14%, transparent);
+    color: var(--accent-3);
+  }
+
+  /* Doc link cards */
+  .link-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .link-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .doc-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+  }
+
+  .link-card h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .arrow {
+    color: var(--accent);
+    transition: transform 0.16s ease;
+  }
+
+  .link-card:hover .arrow {
+    transform: translateX(3px);
+  }
+
+  /* Footer */
+  .footer {
+    border-top: 1px solid var(--border);
+    padding: 28px 0;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+  }
+
+  .footer-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .footer-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 500;
+  }
+
+  .footer-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+
+  .footer-links a:hover {
+    color: var(--text);
+  }
+
+  /* Responsive */
+  @media (max-width: 980px) {
+    .hero-grid,
+    .preview-split {
+      grid-template-columns: 1fr;
+    }
+
+    .preview-code-pane {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .metrics-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pipeline {
+      grid-template-columns: 1fr;
+    }
+
+    .pipe-arrow {
+      transform: rotate(90deg);
+      height: 20px;
+    }
+
+    .cols-3 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px) {
+    .nav-links,
+    .github-text {
+      display: none;
+    }
+
+    .cols-2,
+    .cols-3,
+    .metrics-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .hero {
+      padding: 48px 0 44px;
+    }
+
+    .code-panels {
+      height: 340px;
+    }
+  }
+</style>

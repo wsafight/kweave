@@ -1,10 +1,9 @@
-[← 返回 README](../README.md) · [技术架构](./architecture.md) · [DSL 规范](./dsl-spec.md) · [安全与合规](./security-and-compliance.md) · **落地路线**
-
-# Kweave 需求定位、风险与落地路线
+---
+title: 需求定位、风险与落地路线
+description: 说明 Kweave 的立项背景、四档能力红线、风险应对策略、量化验收指标与 P0~P3 落地进度。
+---
 
 本文档说明 Kweave 的立项背景、能力红线判断准则、风险应对、量化验收指标与分阶段落地进度。
-
----
 
 ## 一、为什么做：需求定位与能力红线
 
@@ -27,8 +26,6 @@
 越过此线（事件脚本、状态赋值、自定义函数、通用控制流）→ 明确不做
 ```
 
----
-
 ## 二、主要风险与应对清单
 
 | 风险 | 等级 | 应对策略 |
@@ -40,26 +37,20 @@
 | **运营配错 JSON 导致白屏或异常跳转** | 中 | JSON Schema 发布前强校验 + 三级降级兜底 + URL/Action 白名单 + 监控告警 |
 | **新旧客户端协议错配导致大片空白** | 中 | 客户端能力上报（服务端优先降级）+ 节点级 `fallback` 子树 |
 
----
-
 ## 三、量化验收指标
 
 - **业务交付**：至少 2 个核心运营位切换为 Kweave 驱动；常规运营卡片客户端研发人日 = 0。
 - **性能达标**：冷路径编译 P99 < 5ms，热路径求值 P99 < 1ms（当前 20 条列表卡片实测均值 `~0.10ms`），模板缓存命中率 > 95%。
 - **稳定性**：连续 30 天无引擎相关崩溃，卡片异常降级率 < 0.05%，曝光/点击埋点对账准确率 > 99%。
 
----
-
 ## 四、落地路线与当前进度
 
 | 阶段 | 核心交付物 | 状态 |
 |---|---|---|
-| **P0：内核闭环** | `kweave-core` 冷热两阶段编译器、EBNF 沙箱、PurePipes、LRU 缓存与防抖/安全防线 | ✅ 已完成 |
-| **P1：双端渲染与语义组件** | `kweave-kuikly-core`（14 基础积木 + `KweaveCardView`）、`kweave-kuikly-compose`、`kweave-components`（`coupon`/`countdown`/`banner`）与任意 UI 覆盖注册 | ✅ 已完成 |
-| **P2：工程固化与契约治理** | Foundation 生命周期保护（重入队列/过期校验/幂等销毁）、`exportKweaveSchema` 任务、Maven 发布配置与 42 项单测 | ✅ 已完成 |
-| **P3：工具链与真机生态** | 接入配置平台 Schema 校验、扫码真机预览 Demo、Maven Central 正式发版 | ⏳ 按需推进 |
-
----
+| **P0：内核闭环** | `kweave-core` 冷热两阶段编译器、EBNF 沙箱、PurePipes、LRU 缓存与防抖/安全防线 | 已完成 |
+| **P1：双端渲染与语义组件** | `kweave-kuikly-core`（14 基础积木 + `KweaveCardView`）、`kweave-kuikly-compose`、`kweave-components`（`coupon`/`countdown`/`banner`）与任意 UI 覆盖注册 | 已完成 |
+| **P2：工程固化与契约治理** | Foundation 生命周期保护（重入队列/过期校验/幂等销毁）、`exportKweaveSchema` 任务、Maven 发布配置与 42 项单测 | 已完成 |
+| **P3：工具链与真机生态** | 接入配置平台 Schema 校验、扫码真机预览 Demo、Maven Central 正式发版 | 按需推进 |
 
 ## 五、与其他方案的关系速查
 
@@ -70,8 +61,6 @@
 | 线上逻辑 Bug 修复 | 正常发版 / 正规热更新通道 |
 | 新增端能力（扫码、AR、硬件调用） | 宿主发版预埋 |
 
-> 一句话总结：**Kweave 解决的是「内容与编排驱动」的运营需求，它是热更新的合法替代区间，而非热更新本身。**
-
----
-
-[← 上一篇：合规性与安全边界](./security-and-compliance.md) · [返回 README ↑](../README.md)
+:::tip[一句话总结]
+**Kweave 解决的是「内容与编排驱动」的运营需求，它是热更新的合法替代区间，而非热更新本身。**
+:::

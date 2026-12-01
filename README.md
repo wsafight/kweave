@@ -214,9 +214,17 @@ Kweave 推荐将**布局模板（`template`）**与**业务数据（`data`）**�
 
 ## 深入阅读
 
+完整文档统一维护在 [`site/src/content/docs/docs/`](./site/src/content/docs/docs)（支持在线浏览 [Kweave 文档站](https://wsafight.github.io/kweave/)）：
+
 | 文档 | 核心内容 |
 |---|---|
-| [DSL 规范与设计系统](./docs/dsl-spec.md) | 14 个基础积木、四档声明式语法与 Formal EBNF、能力协商与三级降级、Design Token 多端适配 |
-| [技术架构与工程化](./docs/architecture.md) | Foundation / Adapter 分层、冷热两阶段管线、状态生命周期保护、契约即代码与可观测指标 |
-| [合规性与安全边界](./docs/security-and-compliance.md) | App Store 3.2.2 / Google Play 合规论证、Kuikly 许可证边界、四道运行时安全防线 |
-| [需求定位、风险与落地路线](./docs/roadmap.md) | 立项背景、能力红线、风险应对清单、量化验收指标与 P0~P3 里程碑进度 |
+| [快速上手](./site/src/content/docs/docs/getting-started.md) | 3 分钟依赖引入、引擎初始化、Kuikly DSL / Compose 嵌入与 CLI 校验 |
+| [后端 JSON 契约与校验](./site/src/content/docs/docs/backend-contract.md) | 模板与数据分离下发规范、4 条后端接入约定与 JSON Schema CI 校验 |
+| [内置语义组件与 Pure Pipes](./site/src/content/docs/docs/builtin-components.md) | 5 个参考业务组件 Props 清单与 4 个白名单纯函数格式化管道 |
+| [主题定制与 Design Token](./site/src/content/docs/docs/theming-and-tokens.md) | Light / Dark 默认 Token 表、自定义品牌主题与未知 Token 容错 |
+| [自定义组件与 UI 覆盖](./site/src/content/docs/docs/custom-ui.md) | 业务语义组件注册、基础积木覆盖、局部自刷新与埋点曝光接入 |
+| [DSL 规范与设计系统](./site/src/content/docs/docs/dsl-spec.md) | 14 个基础积木、四档声明式语法与 Formal EBNF、能力协商与三级降级 |
+| [技术架构与工程化](./site/src/content/docs/docs/architecture.md) | Foundation / Adapter 分层、冷热两阶段管线、状态生命周期保护 |
+| [可观测性、调试与性能优化](./site/src/content/docs/docs/observability-and-debugging.md) | `KweaveTelemetry` 监控指标、`KweaveInspector` 树快照与 Feed 调优 |
+| [合规性与安全边界](./site/src/content/docs/docs/security-and-compliance.md) | App Store 3.2.2 / Google Play 合规论证、Kuikly 许可证边界与四道安全防线 |
+| [需求定位、风险与落地路线](./site/src/content/docs/docs/roadmap.md) | 立项背景、能力红线、风险应对清单、量化验收指标与 P0~P3 里程碑进度 |
