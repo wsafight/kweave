@@ -48,18 +48,18 @@ kweave/
 
 ```mermaid
 flowchart TB
-    subgraph Cold["冷路径（同模板仅执行 1 次）"]
+    subgraph Cold["冷路径 - 同模板仅执行 1 次"]
         J["Template JSON"] --> Q["零分配 UTF-8 字节配额检查"]
-        Q --> D["容错反序列化 + 深度/节点数校验"]
-        D --> P["预编译 {{...}} 模板段 & visible EBNF AST"]
-        P --> C["存入 LRU TemplateCache<br/>(templateId + hash / FNV-1a 指纹)"]
+        Q --> D["容错反序列化 + 深度与节点数校验"]
+        D --> P["预编译插值模板段与 visible EBNF AST"]
+        P --> C["存入 LRU TemplateCache - templateId + hash / FNV-1a"]
     end
 
-    subgraph Hot["热路径（实测 ~100 µs / 20 条列表卡）"]
-        C --> E["KweaveEvaluator<br/>链式 LocalFrame · 零 Map 拷贝 · PurePipes"]
-        CTX["DataContext (data + user + env)"] --> E
+    subgraph Hot["热路径 - 约 100 us / 20 条列表卡"]
+        C --> E["KweaveEvaluator - 链式 LocalFrame / 零 Map 拷贝 / PurePipes"]
+        CTX["DataContext - data + user + env"] --> E
         E --> T["不可变 EvaluatedNode 树"]
-        T --> R["UI Adapter (Kuikly Core / Compose / 自定义)"]
+        T --> R["UI Adapter - Kuikly Core / Compose / 自定义"]
     end
 ```
 

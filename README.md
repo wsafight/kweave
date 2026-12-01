@@ -21,12 +21,12 @@
 
 ```mermaid
 flowchart LR
-    S["服务端 / CDN"] -->|"Template JSON (可缓存)"| C["冷路径 Compiler<br/>AST 预编译 + 配额校验"]
-    S -->|"Data JSON (动态业务数据)"| E["热路径 Evaluator<br/>插值 · 管道 · visible · repeat"]
-    C -->|"LRU TemplateCache"| E
-    E -->|"EvaluatedNode 不可变树"| A1["Kuikly 原生 DSL<br/>kweave-kuikly-core"]
-    E -->|"EvaluatedNode 不可变树"| A2["Kuikly Compose<br/>kweave-kuikly-compose"]
-    E -->|"EvaluatedNode 不可变树"| A3["自定义渲染器<br/>按需注册/覆盖任意 UI"]
+    S["服务端 / CDN"] -->|Template JSON 可缓存| C["冷路径 Compiler - AST 预编译与配额校验"]
+    S -->|Data JSON 动态数据| E["热路径 Evaluator - 插值 / 管道 / visible / repeat"]
+    C -->|LRU TemplateCache| E
+    E -->|EvaluatedNode 不可变树| A1["Kuikly 原生 DSL - kweave-kuikly-core"]
+    E -->|EvaluatedNode 不可变树| A2["Kuikly Compose - kweave-kuikly-compose"]
+    E -->|EvaluatedNode 不可变树| A3["自定义渲染器 - 按需注册或覆盖 UI"]
 ```
 
 ---
