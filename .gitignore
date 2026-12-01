@@ -1,0 +1,39 @@
+# Gradle & Kotlin
+.gradle/
+.gradle-bootstrap/
+.kotlin/
+build/
+**/build/
+local.properties
+*.hprof
+
+# IntelliJ IDEA / Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+captures/
+.navigation/
+.externalNativeBuild/
+.cxx/
+
+# Xcode / iOS / CocoaPods (KMP Apple targets)
+*.xcuserdata/
+xcuserdata/
+*.xcworkspace/
+!default.xcworkspace/
+DerivedData/
+Pods/
+*.podspec.json
+
+# VS Code
+.vscode/
+
+# OS & Misc
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*.swo
+*~

@@ -1,0 +1,16 @@
+[versions]
+kotlin = "2.0.21"
+kotlinx-serialization = "1.7.3"
+# 2.1.1-2.0.21 is the latest Kuikly 2.x baseline that ships core-jvm (enabling fast JVM CI tests);
+# downstream Android/iOS/OHOS hosts can freely resolve newer 2.4.x-2.0.21 runtime versions.
+kuikly = "2.1.1-2.0.21"
+
+[libraries]
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+kuikly-core = { module = "com.tencent.kuikly-open:core", version.ref = "kuikly" }
+kuikly-compose = { module = "com.tencent.kuikly-open:compose", version.ref = "kuikly" }
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

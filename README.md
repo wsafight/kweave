@@ -1,0 +1,222 @@
+# Kweave
+
+> **Kuikly + Weave** —— 面向 **Kuikly** 生态的纯 Kotlin Multiplatform (KMP) 服务端驱动布局引擎（Server-Driven UI）。  
+> 将服务端下发的**声明式 JSON 模板**与**业务数据**「编织」为 Kuikly 原生组件树，让营销卡片、运营位、信息流嵌卡与金刚位**免发版、免热更新**。
+
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21%20(K2)-7F52FF?logo=kotlin&logoColor=white)
+![KMP](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20HarmonyOS%20%7C%20JVM-0EA5E9)
+![Kuikly](https://img.shields.io/badge/Kuikly-2.x%20Compatible-10B981)
+![License](https://img.shields.io/badge/License-Apache%202.0-blue)
+
+---
+
+## 为什么选择 Kweave？
+
+| 维度 | 核心设计 |
+|---|---|
+| **纯声明式、零热更新风险** | 严守四档非图灵完备边界（布局与 Token、插值与纯函数管道、受限 `visible` 与有界 `repeat`、声明式 Action），无脚本、无反射、不侵入 Kuikly 本体 |
+| **Foundation / Adapter 分层** | `kweave-core` 零 UI 依赖；`kweave-kuikly-core` / `kweave-kuikly-compose` 提供薄渲染适配，**任意基础积木与业务语义组件均可自己写 UI 并注册替换** |
+| **信息流级性能** | 冷热两阶段管线 + LRU 模板缓存 + 零 `Map` 拷贝热路径；实测 20 条 `repeat` 优惠券卡片（含 JSON 解析）平均仅 **`~100 µs`** |
+| **防御工程与三级降级** | 内置 Payload/树深度/节点数/表达式步数配额、URL/图片白名单（防 `javascript:` / 反斜杠 / Userinfo 钓鱼）、服务端能力协商与节点级 `fallback` |
+
+```mermaid
+flowchart LR
+    S["服务端 / CDN"] -->|"Template JSON (可缓存)"| C["冷路径 Compiler<br/>AST 预编译 + 配额校验"]
+    S -->|"Data JSON (动态业务数据)"| E["热路径 Evaluator<br/>插值 · 管道 · visible · repeat"]
+    C -->|"LRU TemplateCache"| E
+    E -->|"EvaluatedNode 不可变树"| A1["Kuikly 原生 DSL<br/>kweave-kuikly-core"]
+    E -->|"EvaluatedNode 不可变树"| A2["Kuikly Compose<br/>kweave-kuikly-compose"]
+    E -->|"EvaluatedNode 不可变树"| A3["自定义渲染器<br/>按需注册/覆盖任意 UI"]
+```
+
+---
+
+## 模块一览（按需引入）
+
+| 模块 | 定位 | 是否必选 | 说明 |
+|---|---|---|---|
+| **`kweave-core`** | Foundation 核心引擎 | **必选** | 100% `commonMain`、零 `expect/actual`，包含 Compiler、LRU Cache、Evaluator、CardController、安全策略、Schema 导出与可选 `ExposureTracker` |
+| **`kweave-kuikly-core`** | Kuikly 原生 DSL 适配层 | 按需 | 对接 `com.tencent.kuikly-open:core`，内置 14 个基础积木渲染与 `KweaveCard` 组件 |
+| **`kweave-kuikly-compose`** | Kuikly Compose 适配层 | 按需 | 对接 `com.tencent.kuikly-open:compose`，提供 `@Composable KweaveComposeCard` |
+| **`kweave-components`** | 参考语义组件 + CLI 工具 | 可选 | 提供 `coupon` / `countdown` / `banner` / `collapsible` / `skeleton` 参考实现，`exportKweaveSchema` 与 `validateKweaveTemplate` 任务 |
+
+---
+
+## 3 分钟快速上手
+
+### 第一步：初始化全局引擎
+
+```kotlin
+val kweaveEngine = KweaveEngine.Builder()
+    .clock { currentTimeMillis() }
+    .registerBuiltinComponents(clock = { currentTimeMillis() }) // 可选：也可只注册自己的 UI 组件
+    .allowedSchemes(setOf("myapp", "https"))
+    .allowedHosts(setOf("m.example.com"))
+    .allowedDispatchNames(setOf("claim_coupon"))
+    .cacheCapacity(64)
+    .build()
+
+// 发起业务请求时附带能力协商头（X-Kweave-Schema / X-Kweave-Engine / X-Kweave-Cap）
+val headers = kweaveEngine.capabilityHeaders()
+```
+
+### 第二步：在页面中嵌入卡片
+
+**方式 A：Kuikly 原生 DSL**
+```kotlin
+KweaveCard {
+    attr {
+        engine = kweaveEngine
+        templateJson = marketingTemplateJson
+        dataJson = apiResponseJson
+        actionHandler = hostActionHandler
+        // trackHandler 与 exposureTracker 均为可选参数（默认 null，不用零开销）
+    }
+}
+```
+
+**方式 B：Kuikly Compose**
+```kotlin
+KweaveComposeCard(
+    engine = kweaveEngine,
+    templateJson = marketingTemplateJson,
+    dataJson = apiResponseJson,
+    actionHandler = hostActionHandler,
+)
+```
+
+### 第三步：自己写 UI 并注册（支持新增语义组件或覆盖默认积木）
+
+```kotlin
+// 1. 注册自定义业务语义组件（如 skuCard）
+val skuRenderer = object : KuiklySemanticRenderer {
+    override val type = "skuCard"
+    override fun ViewContainer<*, *>.renderSemantic(node: EvaluatedNode.Semantic, ctx: KuiklyRenderContext) {
+        // 用你自己的 Kuikly 组件渲染，通过 ctx.handleClick(node) 复用统一动作与埋点
+    }
+}
+
+// 2. 覆盖任意内置基础积木（如用 AppButton 替换默认 button）
+val appButtonOverride = object : KuiklyNodeOverrideRenderer {
+    override val type = "button"
+    override fun ViewContainer<*, *>.renderOverride(node: EvaluatedNode, ctx: KuiklyRenderContext) {
+        val btn = node as EvaluatedNode.Button
+        // 渲染你自己的 AppButton
+    }
+}
+```
+
+---
+
+## 后端下发 JSON 契约
+
+Kweave 推荐将**布局模板（`template`）**与**业务数据（`data`）**分离下发：模板可放 CDN/本地缓存，业务接口只下发 `templateId` + `templateHash` + `data`（也支持同接口一并返回）。
+
+> [!TIP]
+> **后端接入 4 条核心约定**：
+> 1. 样式只填 **Design Token**（如 `surface.card`、`space.md`、`radius.card`、`title`），不下发硬编码 hex 色值；
+> 2. `image` 必须提供 `aspectRatio` 或 `width + height`（消除列表高度跳变），且 URL 仅允许 HTTPS；
+> 3. 新增自定义组件建议附带 `fallback` 子树，保障老版本客户端平滑降级；
+> 4. 运行 `./gradlew :kweave-components:exportKweaveSchema` 导出标准 **JSON Schema (Draft 2020-12)** 接入后端 CI 强校验。
+
+<details>
+<summary><b>点击展开：完整 <code>templateJson</code> 与 <code>dataJson</code> 下发示例</b></summary>
+
+**1. 模板 JSON（`templateJson`）**
+```json
+{
+  "schemaVersion": 1,
+  "templateId": "home_promo_card",
+  "templateHash": "sha256:9f3a1c",
+  "minEngineVersion": "0.1.0",
+  "root": {
+    "type": "column",
+    "padding": "space.md",
+    "gap": "space.sm",
+    "bg": "surface.card",
+    "radius": "radius.card",
+    "children": [
+      {
+        "type": "image",
+        "src": "{{data.bannerUrl}}",
+        "aspectRatio": 2.5,
+        "radius": "radius.sm",
+        "action": {
+          "type": "navigate",
+          "url": "{{data.jumpUrl}}",
+          "fallbackUrl": "myapp://home/promo"
+        }
+      },
+      {
+        "type": "text",
+        "text": "{{data.title ?? '限时活动'}}",
+        "textStyle": "title",
+        "maxLines": 2
+      },
+      {
+        "type": "scrollRow",
+        "gap": "space.sm",
+        "visible": "{{data.coupons.length > 0}}",
+        "repeat": {
+          "for": "{{data.coupons}}",
+          "as": "item",
+          "key": "{{item.id}}",
+          "maxCount": 10
+        },
+        "itemTemplate": {
+          "type": "coupon",
+          "amount": "{{item.amountFen | fenToYuan}}",
+          "deadlineText": "{{item.expireAt | date('MM-dd')}} 到期",
+          "claimed": "{{item.claimed}}",
+          "action": {
+            "type": "dispatch",
+            "name": "claim_coupon",
+            "params": { "couponId": "{{item.id}}" }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+**2. 业务数据 JSON（`dataJson`）**
+```json
+{
+  "bannerUrl": "https://cdn.example.com/promo-banner.png",
+  "jumpUrl": "https://m.example.com/activity/2026",
+  "title": "双十二限时补贴",
+  "coupons": [
+    { "id": "c_101", "amountFen": 1500, "expireAt": 1764600000000, "claimed": false },
+    { "id": "c_102", "amountFen": 550, "expireAt": 1764600000000, "claimed": true }
+  ]
+}
+```
+
+</details>
+
+---
+
+## 本地构建、测试、Schema 导出与 Dry-run 校验
+
+```bash
+# 运行全部单元测试并编译所有 JVM 目标
+./gradlew jvmTest
+
+# 导出 Single-Source-of-Truth JSON Schema -> kweave-components/build/kweave/kweave.schema.json
+./gradlew :kweave-components:exportKweaveSchema
+
+# 发布前 Dry-run 校验（检查语法、配额、安全白名单与求值树）
+./gradlew :kweave-components:validateKweaveTemplate -Ptemplate=path/to/template.json -Pdata=path/to/mock_data.json
+```
+
+---
+
+## 深入阅读
+
+| 文档 | 核心内容 |
+|---|---|
+| [DSL 规范与设计系统](./docs/dsl-spec.md) | 14 个基础积木、四档声明式语法与 Formal EBNF、能力协商与三级降级、Design Token 多端适配 |
+| [技术架构与工程化](./docs/architecture.md) | Foundation / Adapter 分层、冷热两阶段管线、状态生命周期保护、契约即代码与可观测指标 |
+| [合规性与安全边界](./docs/security-and-compliance.md) | App Store 3.2.2 / Google Play 合规论证、Kuikly 许可证边界、四道运行时安全防线 |
+| [需求定位、风险与落地路线](./docs/roadmap.md) | 立项背景、能力红线、风险应对清单、量化验收指标与 P0~P3 里程碑进度 |
