@@ -76,6 +76,11 @@ public object KweaveInspector {
             for (child in children) {
                 walk(child, indent + 1)
             }
+            if (node is EvaluatedNode.Semantic) {
+                for (slotNode in node.slots.values) {
+                    walk(slotNode, indent + 1)
+                }
+            }
         }
         walk(root, 0)
         return sb.toString().trimEnd()
@@ -93,6 +98,9 @@ public object KweaveInspector {
         }
         var total = 1
         for (child in children) total += countNodes(child)
+        if (node is EvaluatedNode.Semantic) {
+            for ((_, slotNode) in node.slots) total += countNodes(slotNode)
+        }
         return total
     }
 }

@@ -43,4 +43,8 @@ jobs:
       - name: Compile iOS Simulator targets
         run: ./gradlew :kweave-core:compileKotlinIosSimulatorArm64 :kweave-kuikly-core:compileKotlinIosSimulatorArm64 :kweave-components:compileKotlinIosSimulatorArm64 :kweave-kuikly-compose:compileKotlinIosSimulatorArm64 --console=plain
       - name: Run iOS Simulator tests (core + components)
-        run: ./gradlew :kweave-core:iosSimulatorArm64Test :kweave-components:iosSimulatorArm64Test :kweave-dsl-builder:iosSimulatorArm64Test --console=plain
+        run: ./gradlew :kweave-core:iosSimulatorArm64Test :kweave-components:iosSimulatorArm64Test :kweave-dsl-builder:iosSimulatorArm64Test :kweave-kuikly-core:iosSimulatorArm64Test --console=plain
+      # Compose adapter tests compile but cannot link: the OpenKuiklyIOSRender binary framework is
+      # distributed with the Kuikly iOS SDK, not via Maven. Typecheck them as a compile-time gate instead.
+      - name: Typecheck compose adapter test sources
+        run: ./gradlew :kweave-kuikly-compose:compileTestKotlinIosSimulatorArm64 --console=plain

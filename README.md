@@ -4,9 +4,11 @@
 > 将服务端下发的**声明式 JSON 模板**与**业务数据**「编织」为 Kuikly 原生组件树，让营销卡片、运营位、信息流嵌卡与金刚位**免发版、免热更新**。
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1.21%20(K2)-7F52FF?logo=kotlin&logoColor=white)
-![KMP](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20HarmonyOS%20%7C%20JVM-0EA5E9)
+![KMP](https://img.shields.io/badge/Build%20Targets-JVM%20%7C%20iOS-0EA5E9)
 ![Kuikly](https://img.shields.io/badge/Kuikly-2.x%20Compatible-10B981)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue)
+
+> **平台说明**：本仓库构建 JVM 与 iOS 目标。Android 宿主通过 `kweave-core` / `kweave-kuikly-core` 的 **JVM artifact** 消费（Kuikly core 亦以 `core-jvm` 形式供 Android 使用）；HarmonyOS / Ohos 宿主按其 Kuikly 运行时对应方式集成。引擎本体为纯 Kotlin `commonMain`，如需原生 Android/OHOS target 可自行在下游添加。
 
 ---
 
