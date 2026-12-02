@@ -3,7 +3,7 @@
 > **Kuikly + Weave** —— 面向 **Kuikly** 生态的纯 Kotlin Multiplatform (KMP) 服务端驱动布局引擎（Server-Driven UI）。  
 > 将服务端下发的**声明式 JSON 模板**与**业务数据**「编织」为 Kuikly 原生组件树，让营销卡片、运营位、信息流嵌卡与金刚位**免发版、免热更新**。
 
-![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21%20(K2)-7F52FF?logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.1.21%20(K2)-7F52FF?logo=kotlin&logoColor=white)
 ![KMP](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20HarmonyOS%20%7C%20JVM-0EA5E9)
 ![Kuikly](https://img.shields.io/badge/Kuikly-2.x%20Compatible-10B981)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue)

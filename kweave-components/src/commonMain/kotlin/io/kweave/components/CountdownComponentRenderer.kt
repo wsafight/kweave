@@ -123,13 +123,11 @@ public class CountdownComponentRenderer(
         node: EvaluatedNode.Semantic,
         ctx: KuiklyRenderContext,
     ) {
-        val rawDeadline = node.props["deadline"]?.jsonPrimitive?.longOrNull
-            ?: node.props["deadline"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
-            ?: 0L
+        val rawDeadline = node.props.longProp("deadline") ?: 0L
         val deadlineMs = if (rawDeadline in 1L..99_999_999_999L) rawDeadline * 1000L else rawDeadline
         val isEn = ctx.core.engine.locale == KweaveLocale.EN
-        val prefix = node.props["prefix"]?.jsonPrimitive?.contentOrNull ?: if (isEn) "Ends in " else "距结束 "
-        val expiredText = node.props["expiredText"]?.jsonPrimitive?.contentOrNull ?: if (isEn) "Ended" else "活动已结束"
+        val prefix = node.props.stringProp("prefix") ?: if (isEn) "Ends in " else "距结束 "
+        val expiredText = node.props.stringProp("expiredText") ?: if (isEn) "Ended" else "活动已结束"
 
         addChild(KweaveCountdownView()) {
             attr {

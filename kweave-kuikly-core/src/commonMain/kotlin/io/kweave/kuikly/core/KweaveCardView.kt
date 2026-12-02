@@ -12,6 +12,7 @@ import io.kweave.core.KweaveEngine
 import io.kweave.core.registry.KweaveActionHandler
 import io.kweave.core.registry.KweaveTrackHandler
 import io.kweave.core.render.ExposureTracker
+import io.kweave.core.render.KweaveClickDebouncer
 import io.kweave.core.render.KweaveRenderContext
 import io.kweave.core.state.KweaveCardController
 import io.kweave.core.state.KweaveCardState
@@ -63,6 +64,7 @@ public class KweaveCardView : ComposeView<KweaveCardAttr, KweaveCardEvent>() {
 
     private var cardState: KweaveCardState? by observable(null)
     private var ownedController: KweaveCardController? = null
+    private val clickDebouncer: KweaveClickDebouncer = KweaveClickDebouncer()
     private val stateListener: (KweaveCardState) -> Unit = { next ->
         cardState = next
         attr.onStateChanged?.invoke(next)
@@ -98,6 +100,7 @@ public class KweaveCardView : ComposeView<KweaveCardAttr, KweaveCardEvent>() {
 
     override fun viewDestroyed() {
         super.viewDestroyed()
+        clickDebouncer.clear()
         val external = attr.controller
         if (external != null) {
             external.removeListener(stateListener)
@@ -115,6 +118,23 @@ public class KweaveCardView : ComposeView<KweaveCardAttr, KweaveCardEvent>() {
     public fun updateData(dataJson: String, expectedGeneration: Long? = null) {
         attr.dataJson = dataJson
         activeController()?.updateDataJson(dataJson, expectedGeneration = expectedGeneration)
+    }
+
+    /**
+     * Switches theme / dark mode on the active controller without re-compiling the template.
+     */
+    public fun updateTheme(theme: KweaveTheme, darkMode: Boolean = theme.isDark) {
+        attr.theme = theme
+        attr.darkMode = darkMode
+        activeController()?.updateTheme(theme, darkMode)
+    }
+
+    /**
+     * Updates viewport width on the active controller without re-compiling the template.
+     */
+    public fun updateViewport(viewport: KweaveViewport) {
+        attr.viewportWidthDp = viewport.widthDp
+        activeController()?.updateViewport(viewport)
     }
 
     /**
@@ -158,6 +178,7 @@ public class KweaveCardView : ComposeView<KweaveCardAttr, KweaveCardEvent>() {
                             trackHandler = ctxView.attr.trackHandler,
                             exposureTracker = ctxView.attr.exposureTracker,
                             clickDebounceMs = ctxView.attr.clickDebounceMs,
+                            clickDebouncer = ctxView.clickDebouncer,
                         )
                         val kuiklyCtx = KuiklyRenderContext(
                             core = coreCtx,

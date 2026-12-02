@@ -39,6 +39,7 @@ export default defineConfig({
           label: '开始使用',
           items: [
             { label: '快速上手', slug: 'docs/getting-started' },
+            { label: '在线 Playground', link: '/playground/' },
             { label: '后端 JSON 契约与校验', slug: 'docs/backend-contract' },
             { label: '自定义组件与 UI 覆盖', slug: 'docs/custom-ui' },
           ],

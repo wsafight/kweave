@@ -336,10 +336,12 @@ public class KweaveEvaluator(
             val source = ctx.resolve(repeat.sourcePath)
             if (source is JsonArray) {
                 val limit = minOf(source.size, repeat.maxCount, quotas.maxRepeatCount)
+                val seenKeys = HashSet<String>(limit)
                 for (i in 0 until limit) {
                     val itemCtx = ctx.withLocal(repeat.itemAlias, source[i], i)
                     val rawKey = evalTemplateString(repeat.keyTemplate, itemCtx)
-                    val stableKey = if (rawKey.isNotBlank()) "$keyPath[$rawKey]" else "$keyPath#$i"
+                    val baseKey = if (rawKey.isNotBlank()) "$keyPath[$rawKey]" else "$keyPath#$i"
+                    val stableKey = if (seenKeys.add(baseKey)) baseKey else "$baseKey#$i"
                     evalNode(templateId, itemTpl, itemCtx, stableKey, emitted)?.let { out.add(it) }
                 }
             }

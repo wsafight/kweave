@@ -23,6 +23,25 @@ public object KweaveNodeSerializer : KSerializer<KweaveNode> {
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("io.kweave.core.contract.KweaveNode")
 
     private val reservedMetaKeys: Set<String> = setOf("type", "visible", "action", "track", "fallback")
+    private val knownPrimitiveTypes: Set<String> = setOf(
+        ColumnNode.TYPE,
+        RowNode.TYPE,
+        StackNode.TYPE,
+        ScrollRowNode.TYPE,
+        CarouselNode.TYPE,
+        GridNode.TYPE,
+        ImageNode.TYPE,
+        TextNode.TYPE,
+        RichTextNode.TYPE,
+        ButtonNode.TYPE,
+        BadgeNode.TYPE,
+        ProgressNode.TYPE,
+        DividerNode.TYPE,
+        SpacerNode.TYPE,
+    )
+    private val recognizedSlotPropNames: Set<String> = setOf(
+        "content", "header", "footer", "leading", "trailing", "child", "body", "slot",
+    )
 
     override fun deserialize(decoder: Decoder): KweaveNode {
         val jsonDecoder = decoder as? JsonDecoder
@@ -72,7 +91,13 @@ public object KweaveNodeSerializer : KSerializer<KweaveNode> {
         for ((k, v) in props) {
             if (v is JsonObject) {
                 val nestedType = (v["type"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-                if (!nestedType.isNullOrBlank()) {
+                val isSlotCandidate = !nestedType.isNullOrBlank() && (
+                    nestedType in knownPrimitiveTypes ||
+                        k in recognizedSlotPropNames ||
+                        k.endsWith("Slot") ||
+                        k.endsWith("Node")
+                    )
+                if (isSlotCandidate) {
                     runCatching { json.decodeFromJsonElement(KweaveNodeSerializer, v) }
                         .getOrNull()
                         ?.let { slots[k] = it }
@@ -112,7 +137,12 @@ public object KweaveNodeSerializer : KSerializer<KweaveNode> {
             is SemanticNode -> {
                 val map = LinkedHashMap<String, JsonElement>()
                 map["type"] = JsonPrimitive(value.type)
-                value.props.forEach { (k, v) -> map[k] = v }
+                value.props.forEach { (k, v) -> if (k !in reservedMetaKeys) map[k] = v }
+                value.slots.forEach { (k, slotNode) ->
+                    if (k !in reservedMetaKeys && k !in map) {
+                        map[k] = json.encodeToJsonElement(KweaveNodeSerializer, slotNode)
+                    }
+                }
                 value.visible?.let { map["visible"] = JsonPrimitive(it) }
                 value.action?.let { map["action"] = json.encodeToJsonElement(ActionSpec.serializer(), it) }
                 value.track?.let { map["track"] = json.encodeToJsonElement(TrackSpec.serializer(), it) }

@@ -12,19 +12,22 @@ public data class KweaveSecurityPolicy(
     val failClosed: Boolean = false,
 ) {
     private val forbiddenSchemes: Set<String> = setOf("javascript", "file", "data", "vbscript")
+    private val normalizedSchemes: Set<String> = allowedSchemes.mapTo(HashSet()) { it.lowercase() }
+    private val normalizedHosts: Set<String> = allowedHosts.mapTo(HashSet()) { it.lowercase() }
+    private val normalizedImageHosts: Set<String> = allowedImageHosts.mapTo(HashSet()) { it.lowercase() }
 
     public fun isNavigateUrlAllowed(url: String): Boolean {
         val trimmed = sanitizeUrl(url) ?: return false
         val schemeEnd = trimmed.indexOf("://")
         if (schemeEnd <= 0) return false
         val scheme = trimmed.substring(0, schemeEnd).lowercase()
-        if (scheme in forbiddenSchemes || scheme !in allowedSchemes) return false
+        if (scheme in forbiddenSchemes || scheme !in normalizedSchemes) return false
 
         if (scheme == "http" || scheme == "https") {
-            if (failClosed && allowedHosts.isEmpty()) return false
-            if (allowedHosts.isNotEmpty()) {
+            if (failClosed && normalizedHosts.isEmpty()) return false
+            if (normalizedHosts.isNotEmpty()) {
                 val host = extractHost(trimmed, schemeEnd + 3) ?: return false
-                if (host !in allowedHosts) return false
+                if (host !in normalizedHosts) return false
             }
         }
         return true
@@ -35,10 +38,10 @@ public data class KweaveSecurityPolicy(
         val schemeEnd = trimmed.indexOf("://")
         if (schemeEnd <= 0) return false
         if (trimmed.substring(0, schemeEnd).lowercase() != "https") return false
-        if (failClosed && allowedImageHosts.isEmpty()) return false
-        if (allowedImageHosts.isNotEmpty()) {
+        if (failClosed && normalizedImageHosts.isEmpty()) return false
+        if (normalizedImageHosts.isNotEmpty()) {
             val host = extractHost(trimmed, schemeEnd + 3) ?: return false
-            if (host !in allowedImageHosts) return false
+            if (host !in normalizedImageHosts) return false
         }
         return true
     }
@@ -62,16 +65,29 @@ public data class KweaveSecurityPolicy(
         val rest = url.substring(startIndex)
         val endIdx = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
         val authority = if (endIdx == -1) rest else rest.substring(0, endIdx)
-        // Reject backslash authority spoofing (e.g. https://trusted.com\@evil.com)
-        if ('\\' in authority) return null
-        val hostPort = authority.substringAfterLast('@')
-        val host = if (hostPort.startsWith("[")) {
-            val closeBracket = hostPort.indexOf(']')
+        // Reject backslash authority spoofing and userinfo (@) phishing/parser-differential bypasses
+        if ('\\' in authority || '@' in authority) return null
+        val host = if (authority.startsWith("[")) {
+            val closeBracket = authority.indexOf(']')
             if (closeBracket <= 1) return null
-            hostPort.substring(0, closeBracket + 1).lowercase()
+            val afterBracket = authority.substring(closeBracket + 1)
+            if (afterBracket.isNotEmpty() && !isValidPortSuffix(afterBracket)) return null
+            authority.substring(0, closeBracket + 1).lowercase()
         } else {
-            hostPort.substringBefore(':').lowercase()
+            val colonIdx = authority.indexOf(':')
+            if (colonIdx != -1) {
+                if (!isValidPortSuffix(authority.substring(colonIdx))) return null
+                authority.substring(0, colonIdx).lowercase()
+            } else {
+                authority.lowercase()
+            }
         }
         return host.takeIf { it.isNotEmpty() }
+    }
+
+    private fun isValidPortSuffix(suffix: String): Boolean {
+        if (suffix.length < 2 || suffix[0] != ':') return false
+        val port = suffix.substring(1).toIntOrNull() ?: return false
+        return port in 1..65535
     }
 }

@@ -133,7 +133,7 @@ public class KweaveEngine private constructor(
         val lookupKey = if (!templateId.isNullOrEmpty() && !templateHash.isNullOrEmpty()) {
             TemplateCacheKey(templateId, templateHash)
         } else {
-            TemplateCacheKey(CONTENT_HASH_KEY_PREFIX, fnv1aHex(templateJson))
+            TemplateCacheKey(CONTENT_HASH_KEY_PREFIX, "${fnv1a64Hex(templateJson)}:${templateJson.length}")
         }
 
         val cached = templateCache.get(lookupKey)
@@ -238,9 +238,6 @@ public class KweaveEngine private constructor(
         templateCache.clear()
     }
 
-    private fun computeCapabilityDigest(): String =
-        fnv1aHex(componentRegistry.registeredTypes().sorted().joinToString(","))
-
     private fun fnv1aHex(input: String): String {
         var hash = 0x811c9dc5.toInt()
         for (i in input.indices) {
@@ -248,6 +245,15 @@ public class KweaveEngine private constructor(
             hash *= 0x01000193
         }
         return hash.toUInt().toString(16).padStart(8, '0')
+    }
+
+    private fun fnv1a64Hex(input: String): String {
+        var hash = -3750763034362895579L // 0xcbf29ce484222325
+        for (i in input.indices) {
+            hash = hash xor input[i].code.toLong()
+            hash *= 1099511628211L // 0x100000001b3
+        }
+        return hash.toULong().toString(16).padStart(16, '0')
     }
 
     public class Builder {

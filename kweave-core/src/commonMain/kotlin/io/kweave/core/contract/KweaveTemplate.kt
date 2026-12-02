@@ -14,6 +14,7 @@ public data class KweaveTemplate(
     val templateId: String,
     val templateHash: String = "",
     val minEngineVersion: String? = null,
+    val defs: Map<String, KweaveNode> = emptyMap(),
     val root: KweaveNode,
 ) {
     public companion object {

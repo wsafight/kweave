@@ -28,6 +28,8 @@ jobs:
         run: ./gradlew jvmTest --console=plain
       - name: Export JSON Schema
         run: ./gradlew :kweave-components:exportKweaveSchema --console=plain
+      - name: Check Schema Backward Compatibility
+        run: ./gradlew :kweave-components:checkKweaveSchemaCompatibility --console=plain
 
   ios-compile:
     runs-on: macos-latest
@@ -39,4 +41,4 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile iOS Simulator targets
-        run: ./gradlew :kweave-core:compileKotlinIosSimulatorArm64 :kweave-kuikly-core:compileKotlinIosSimulatorArm64 :kweave-components:compileKotlinIosSimulatorArm64 --console=plain
+        run: ./gradlew :kweave-core:compileKotlinIosSimulatorArm64 :kweave-kuikly-core:compileKotlinIosSimulatorArm64 :kweave-components:compileKotlinIosSimulatorArm64 :kweave-kuikly-compose:compileKotlinIosSimulatorArm64 --console=plain

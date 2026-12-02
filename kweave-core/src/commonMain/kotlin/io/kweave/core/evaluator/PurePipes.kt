@@ -36,11 +36,13 @@ public class PurePipes(
     }
 
     private fun formatFenToYuan(value: JsonElement): JsonElement {
-        val fen = value.asLongOrNull() ?: value.asDoubleOrNull()?.roundToLong() ?: return value
+        val fen = value.asLongOrNull()
+            ?: value.asDoubleOrNull()?.takeIf { it.isFinite() && it >= Long.MIN_VALUE.toDouble() && it <= Long.MAX_VALUE.toDouble() }?.roundToLong()
+            ?: return value
         val negative = fen < 0
-        val absFen = abs(fen)
-        val yuan = absFen / 100
-        val rem = absFen % 100
+        // Divide before abs() so Long.MIN_VALUE never overflows
+        val yuan = abs(fen / 100)
+        val rem = abs(fen % 100)
         val formatted = when {
             rem == 0L -> yuan.toString()
             rem % 10 == 0L -> "$yuan.${rem / 10}"
@@ -50,7 +52,7 @@ public class PurePipes(
     }
 
     private fun formatNumberCompact(value: JsonElement): JsonElement {
-        val num = value.asDoubleOrNull() ?: return value
+        val num = value.asDoubleOrNull()?.takeIf { it.isFinite() } ?: return value
         val absNum = abs(num)
         val sign = if (num < 0) "-" else ""
         return when (locale) {
@@ -74,7 +76,9 @@ public class PurePipes(
     }
 
     private fun formatOneDecimal(v: Double): String {
-        val tenths = (v * 10.0).roundToLong()
+        val scaled = v * 10.0
+        if (!scaled.isFinite() || scaled > Long.MAX_VALUE.toDouble()) return v.toString()
+        val tenths = scaled.roundToLong()
         val whole = tenths / 10
         val frac = tenths % 10
         return if (frac == 0L) whole.toString() else "$whole.$frac"
@@ -91,6 +95,8 @@ public class PurePipes(
         val text = value.asDisplayString()
         if (maxLen <= 0) return JsonPrimitive("")
         if (text.length <= maxLen) return JsonPrimitive(text)
-        return JsonPrimitive(text.substring(0, maxLen) + "…")
+        // Avoid splitting a UTF-16 surrogate pair (e.g. Emoji) at the truncation boundary
+        val endIdx = if (text[maxLen - 1].isHighSurrogate()) maxLen - 1 else maxLen
+        return JsonPrimitive(text.substring(0, endIdx) + "…")
     }
 }

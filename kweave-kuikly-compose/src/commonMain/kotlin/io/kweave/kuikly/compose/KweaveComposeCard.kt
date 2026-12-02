@@ -16,6 +16,7 @@ import io.kweave.core.registry.KweaveActionHandler
 import io.kweave.core.registry.KweaveComponentRenderer
 import io.kweave.core.registry.KweaveTrackHandler
 import io.kweave.core.render.ExposureTracker
+import io.kweave.core.render.KweaveClickDebouncer
 import io.kweave.core.render.KweaveRenderContext
 import io.kweave.core.state.KweaveCardController
 import io.kweave.core.state.KweaveViewport
@@ -38,6 +39,11 @@ public interface KuiklyComposeNodeOverrideRenderer : KweaveComponentRenderer {
     @Composable
     public fun RenderOverride(node: EvaluatedNode, ctx: KweaveRenderContext, viewport: KweaveViewport)
 }
+
+private class LastBoundState(
+    var dataJson: String? = null,
+    var userJson: String? = null,
+)
 
 /**
  * Drop-in `@Composable` Kuikly Compose card backed by [KweaveCardController].
@@ -71,20 +77,21 @@ public fun KweaveComposeCard(
         )
     }
     var cardState by remember(controller) { mutableStateOf(controller.state) }
-    var lastBoundData by remember(controller) { mutableStateOf<String?>(null) }
-    var lastBoundUser by remember(controller) { mutableStateOf<String?>(null) }
+    val lastBound = remember(controller) { LastBoundState() }
+    val clickDebouncer = remember(controller) { KweaveClickDebouncer() }
 
     DisposableEffect(controller) {
         val unsubscribe = controller.subscribe { cardState = it }
         onDispose {
             unsubscribe()
+            clickDebouncer.clear()
             controller.destroy()
         }
     }
 
     LaunchedEffect(controller, templateJson, fallbackTemplateJson, templateId, templateHash) {
-        lastBoundData = dataJson
-        lastBoundUser = userJson
+        lastBound.dataJson = dataJson
+        lastBound.userJson = userJson
         controller.bind(
             templateJson = templateJson,
             dataJsonString = dataJson,
@@ -95,14 +102,14 @@ public fun KweaveComposeCard(
         )
     }
     LaunchedEffect(controller, dataJson) {
-        if (controller.generation > 0L && dataJson != lastBoundData) {
-            lastBoundData = dataJson
+        if (controller.generation > 0L && dataJson != lastBound.dataJson) {
+            lastBound.dataJson = dataJson
             controller.updateDataJson(dataJson)
         }
     }
     LaunchedEffect(controller, userJson) {
-        if (controller.generation > 0L && userJson != lastBoundUser) {
-            lastBoundUser = userJson
+        if (controller.generation > 0L && userJson != lastBound.userJson) {
+            lastBound.userJson = userJson
             controller.updateUserJson(userJson)
         }
     }
@@ -115,7 +122,7 @@ public fun KweaveComposeCard(
 
     when (val result = cardState.result) {
         is EvaluateResult.Rendered -> {
-            val renderCtx = remember(engine, cardState.theme, actionHandler, trackHandler, exposureTracker, clickDebounceMs) {
+            val renderCtx = remember(engine, cardState.theme, actionHandler, trackHandler, exposureTracker, clickDebounceMs, clickDebouncer) {
                 KweaveRenderContext(
                     engine = engine,
                     theme = cardState.theme,
@@ -123,6 +130,7 @@ public fun KweaveComposeCard(
                     trackHandler = trackHandler,
                     exposureTracker = exposureTracker,
                     clickDebounceMs = clickDebounceMs,
+                    clickDebouncer = clickDebouncer,
                 )
             }
             Box(modifier = modifier) {

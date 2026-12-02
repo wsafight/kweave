@@ -1,0 +1,1238 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://kweave.dev/schema/v1/template.schema.json",
+    "title": "KweaveTemplate",
+    "type": "object",
+    "required": [
+        "templateId",
+        "root"
+    ],
+    "properties": {
+        "schemaVersion": {
+            "type": "integer",
+            "const": 1
+        },
+        "templateId": {
+            "type": "string",
+            "minLength": 1
+        },
+        "templateHash": {
+            "type": "string"
+        },
+        "minEngineVersion": {
+            "type": "string"
+        },
+        "root": {
+            "$ref": "#/$defs/KweaveNode"
+        }
+    },
+    "$defs": {
+        "ColorToken": {
+            "type": "string",
+            "enum": [
+                "border.strong",
+                "border.subtle",
+                "brand",
+                "brand.primary",
+                "brand.subtle",
+                "surface.card",
+                "surface.page",
+                "surface.subtle",
+                "text.muted",
+                "text.onBrand",
+                "text.primary",
+                "text.secondary"
+            ]
+        },
+        "SpaceToken": {
+            "type": "string",
+            "enum": [
+                "space.lg",
+                "space.md",
+                "space.none",
+                "space.sm",
+                "space.xl",
+                "space.xs"
+            ]
+        },
+        "RadiusToken": {
+            "type": "string",
+            "enum": [
+                "radius.card",
+                "radius.none",
+                "radius.pill",
+                "radius.sm"
+            ]
+        },
+        "TextStyleToken": {
+            "type": "string",
+            "enum": [
+                "body",
+                "caption",
+                "emphasis",
+                "subtitle",
+                "title"
+            ]
+        },
+        "RepeatSpec": {
+            "type": "object",
+            "required": [
+                "for",
+                "key"
+            ],
+            "properties": {
+                "for": {
+                    "type": "string"
+                },
+                "as": {
+                    "type": "string",
+                    "default": "item"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "maxCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                }
+            }
+        },
+        "ActionSpec": {
+            "type": "object",
+            "required": [
+                "type"
+            ],
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "navigate",
+                        "dispatch"
+                    ]
+                },
+                "url": {
+                    "type": "string"
+                },
+                "fallbackUrl": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "params": {
+                    "type": "object"
+                }
+            }
+        },
+        "TrackSpec": {
+            "type": "object",
+            "required": [
+                "spm"
+            ],
+            "properties": {
+                "spm": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "eventId": {
+                    "type": "string"
+                },
+                "params": {
+                    "type": "object"
+                }
+            }
+        },
+        "RichTextSpan": {
+            "type": "object",
+            "required": [
+                "text"
+            ],
+            "properties": {
+                "text": {
+                    "type": "string"
+                },
+                "textStyle": {
+                    "$ref": "#/$defs/TextStyleToken"
+                },
+                "color": {
+                    "$ref": "#/$defs/ColorToken"
+                },
+                "strikethrough": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "KweaveNode": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "column"
+                        },
+                        "padding": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingHorizontal": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingVertical": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "margin": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "gap": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "bg": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "borderColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "borderWidth": {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "maxWidth": {
+                            "type": "number"
+                        },
+                        "align": {
+                            "type": "string"
+                        },
+                        "justify": {
+                            "type": "string",
+                            "enum": [
+                                "start",
+                                "center",
+                                "end",
+                                "spaceBetween",
+                                "spaceAround",
+                                "spaceEvenly"
+                            ]
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "children": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/KweaveNode"
+                            }
+                        },
+                        "repeat": {
+                            "$ref": "#/$defs/RepeatSpec"
+                        },
+                        "itemTemplate": {
+                            "$ref": "#/$defs/KweaveNode"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "row"
+                        },
+                        "padding": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingHorizontal": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingVertical": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "margin": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "gap": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "bg": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "borderColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "borderWidth": {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "maxWidth": {
+                            "type": "number"
+                        },
+                        "align": {
+                            "type": "string"
+                        },
+                        "justify": {
+                            "type": "string",
+                            "enum": [
+                                "start",
+                                "center",
+                                "end",
+                                "spaceBetween",
+                                "spaceAround",
+                                "spaceEvenly"
+                            ]
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "children": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/KweaveNode"
+                            }
+                        },
+                        "repeat": {
+                            "$ref": "#/$defs/RepeatSpec"
+                        },
+                        "itemTemplate": {
+                            "$ref": "#/$defs/KweaveNode"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "stack"
+                        },
+                        "padding": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingHorizontal": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingVertical": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "margin": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "gap": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "bg": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "borderColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "borderWidth": {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "maxWidth": {
+                            "type": "number"
+                        },
+                        "align": {
+                            "type": "string"
+                        },
+                        "justify": {
+                            "type": "string",
+                            "enum": [
+                                "start",
+                                "center",
+                                "end",
+                                "spaceBetween",
+                                "spaceAround",
+                                "spaceEvenly"
+                            ]
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "children": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/KweaveNode"
+                            }
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "scrollRow"
+                        },
+                        "padding": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingHorizontal": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingVertical": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "margin": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "gap": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "bg": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "borderColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "borderWidth": {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "maxWidth": {
+                            "type": "number"
+                        },
+                        "align": {
+                            "type": "string"
+                        },
+                        "justify": {
+                            "type": "string",
+                            "enum": [
+                                "start",
+                                "center",
+                                "end",
+                                "spaceBetween",
+                                "spaceAround",
+                                "spaceEvenly"
+                            ]
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "children": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/KweaveNode"
+                            }
+                        },
+                        "repeat": {
+                            "$ref": "#/$defs/RepeatSpec"
+                        },
+                        "itemTemplate": {
+                            "$ref": "#/$defs/KweaveNode"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "carousel"
+                        },
+                        "padding": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingHorizontal": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingVertical": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "margin": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "gap": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "bg": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "borderColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "borderWidth": {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "maxWidth": {
+                            "type": "number"
+                        },
+                        "align": {
+                            "type": "string"
+                        },
+                        "justify": {
+                            "type": "string",
+                            "enum": [
+                                "start",
+                                "center",
+                                "end",
+                                "spaceBetween",
+                                "spaceAround",
+                                "spaceEvenly"
+                            ]
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "children": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/KweaveNode"
+                            }
+                        },
+                        "repeat": {
+                            "$ref": "#/$defs/RepeatSpec"
+                        },
+                        "itemTemplate": {
+                            "$ref": "#/$defs/KweaveNode"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "grid"
+                        },
+                        "padding": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingHorizontal": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "paddingVertical": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "margin": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "gap": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "bg": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "borderColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "borderWidth": {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "maxWidth": {
+                            "type": "number"
+                        },
+                        "align": {
+                            "type": "string"
+                        },
+                        "justify": {
+                            "type": "string",
+                            "enum": [
+                                "start",
+                                "center",
+                                "end",
+                                "spaceBetween",
+                                "spaceAround",
+                                "spaceEvenly"
+                            ]
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "children": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/KweaveNode"
+                            }
+                        },
+                        "repeat": {
+                            "$ref": "#/$defs/RepeatSpec"
+                        },
+                        "itemTemplate": {
+                            "$ref": "#/$defs/KweaveNode"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type",
+                        "src"
+                    ],
+                    "anyOf": [
+                        {
+                            "required": [
+                                "aspectRatio"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "width",
+                                "height"
+                            ]
+                        }
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "image"
+                        },
+                        "src": {
+                            "type": "string"
+                        },
+                        "aspectRatio": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "width": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "height": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "placeholder": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "accessibilityLabel": {
+                            "type": "string"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type",
+                        "text"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "text"
+                        },
+                        "text": {
+                            "type": "string"
+                        },
+                        "textStyle": {
+                            "$ref": "#/$defs/TextStyleToken"
+                        },
+                        "color": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "maxLines": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "ellipsis": {
+                            "type": "boolean"
+                        },
+                        "strikethrough": {
+                            "type": "boolean"
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type",
+                        "spans"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "richText"
+                        },
+                        "spans": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/RichTextSpan"
+                            }
+                        },
+                        "maxLines": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "ellipsis": {
+                            "type": "boolean"
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type",
+                        "text"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "button"
+                        },
+                        "text": {
+                            "type": "string"
+                        },
+                        "tone": {
+                            "type": "string"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "enabled": {
+                            "oneOf": [
+                                {
+                                    "type": "boolean"
+                                },
+                                {
+                                    "type": "string",
+                                    "maxLength": 256
+                                }
+                            ]
+                        },
+                        "borderColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "borderWidth": {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        "flex": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type",
+                        "text"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "badge"
+                        },
+                        "text": {
+                            "type": "string"
+                        },
+                        "tone": {
+                            "type": "string"
+                        },
+                        "radius": {
+                            "$ref": "#/$defs/RadiusToken"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type",
+                        "value"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "progress"
+                        },
+                        "value": {
+                            "type": "string"
+                        },
+                        "trackColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "indicatorColor": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "height": {
+                            "type": "number"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "divider"
+                        },
+                        "color": {
+                            "$ref": "#/$defs/ColorToken"
+                        },
+                        "thickness": {
+                            "type": "number"
+                        },
+                        "margin": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "spacer"
+                        },
+                        "size": {
+                            "$ref": "#/$defs/SpaceToken"
+                        },
+                        "width": {
+                            "type": "number"
+                        },
+                        "height": {
+                            "type": "number"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "description": "Marketing coupon card with amount, deadline, and claimed state",
+                    "required": [
+                        "type",
+                        "amount"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "coupon"
+                        },
+                        "amount": {
+                            "type": "string"
+                        },
+                        "title": {
+                            "type": "string"
+                        },
+                        "deadlineText": {
+                            "type": "string"
+                        },
+                        "expireText": {
+                            "type": "string"
+                        },
+                        "claimed": {
+                            "type": "boolean"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "description": "Self-ticking countdown timer without triggering full DSL tree re-evaluation",
+                    "required": [
+                        "type",
+                        "deadline"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "countdown"
+                        },
+                        "deadline": {
+                            "type": "number"
+                        },
+                        "prefix": {
+                            "type": "string"
+                        },
+                        "expiredText": {
+                            "type": "string"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "description": "Marketing hero banner with image, optional corner badge, and aspectRatio",
+                    "required": [
+                        "type",
+                        "imageUrl"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "banner"
+                        },
+                        "imageUrl": {
+                            "type": "string"
+                        },
+                        "title": {
+                            "type": "string"
+                        },
+                        "badgeText": {
+                            "type": "string"
+                        },
+                        "aspectRatio": {
+                            "type": "number"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "description": "Pure-declarative collapsible container for inline expansion (e.g. secondary coupons or paywall info)",
+                    "required": [
+                        "type",
+                        "title",
+                        "content"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "collapsible"
+                        },
+                        "title": {
+                            "type": "string"
+                        },
+                        "collapsedTitle": {
+                            "type": "string"
+                        },
+                        "defaultExpanded": {
+                            "type": "boolean"
+                        },
+                        "content": {
+                            "$ref": "#/$defs/KweaveNode"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "description": "Skeleton loading placeholder lines using Design Tokens",
+                    "required": [
+                        "type"
+                    ],
+                    "properties": {
+                        "type": {
+                            "const": "skeleton"
+                        },
+                        "lines": {
+                            "type": "integer"
+                        },
+                        "lineHeight": {
+                            "type": "number"
+                        },
+                        "visible": {
+                            "type": "string",
+                            "maxLength": 256
+                        },
+                        "action": {
+                            "$ref": "#/$defs/ActionSpec"
+                        },
+                        "track": {
+                            "$ref": "#/$defs/TrackSpec"
+                        },
+                        "fallback": {
+                            "$ref": "#/$defs/KweaveNode"
+                        }
+                    }
+                }
+            ]
+        }
+    }
+}

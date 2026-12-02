@@ -22,8 +22,8 @@ public class SkeletonComponentRenderer : KuiklySemanticRenderer {
         node: EvaluatedNode.Semantic,
         ctx: KuiklyRenderContext,
     ) {
-        val lines = (node.props["lines"]?.jsonPrimitive?.intOrNull ?: 3).coerceIn(1, 10)
-        val lineHeight = (node.props["lineHeight"]?.jsonPrimitive?.floatOrNull ?: 14f).coerceIn(6f, 64f)
+        val lines = (node.props.intProp("lines") ?: 3).coerceIn(1, 10)
+        val lineHeight = (node.props.floatProp("lineHeight") ?: 14f).coerceIn(6f, 64f)
         val radius = ctx.theme.resolveRadius("radius.sm", 6f)
         val bgHex = ctx.theme.resolveColor("surface.subtle", 0xFFF2F3F5)
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.tencent.kuikly.compose.coil3.rememberAsyncImagePainter
 import com.tencent.kuikly.compose.foundation.Image
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.clickable
@@ -15,10 +16,10 @@ import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.Row
 import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
+import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
 import com.tencent.kuikly.compose.material3.Text
-import com.tencent.kuikly.compose.rememberAsyncImagePainter
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
@@ -36,15 +37,34 @@ import io.kweave.core.render.KweaveRenderContext
 import io.kweave.core.state.KweaveViewport
 import io.kweave.kuikly.compose.internal.RenderComposeNode
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+
+private fun JsonObject.stringProp(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.booleanProp(key: String): Boolean? =
+    (this[key] as? JsonPrimitive)?.booleanOrNull
+
+private fun JsonObject.intProp(key: String): Int? =
+    (this[key] as? JsonPrimitive)?.intOrNull
+
+private fun JsonObject.longProp(key: String): Long? {
+    val prim = this[key] as? JsonPrimitive ?: return null
+    return prim.longOrNull ?: prim.contentOrNull?.toLongOrNull()
+}
+
+private fun JsonObject.floatProp(key: String): Float? =
+    (this[key] as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() }
 
 /**
  * Registers Kuikly Compose implementations of all built-in reference semantic components
- * (`coupon`, `countdown`, `banner`, `collapsible`) so `KweaveComposeCard` has full parity with `KweaveCardView`.
+ * (`coupon`, `countdown`, `banner`, `collapsible`, `skeleton`) so `KweaveComposeCard` has full parity with `KweaveCardView`.
  */
 public fun KweaveEngine.Builder.registerComposeBuiltinComponents(
     clock: KweaveClock = KweaveClock { 0L },
@@ -53,6 +73,7 @@ public fun KweaveEngine.Builder.registerComposeBuiltinComponents(
     registerComponent(ComposeCountdownComponentRenderer(clock))
     registerComponent(ComposeBannerComponentRenderer())
     registerComponent(ComposeCollapsibleComponentRenderer())
+    registerComponent(ComposeSkeletonComponentRenderer())
 }
 
 public class ComposeCouponComponentRenderer : KuiklyComposeSemanticRenderer {
@@ -60,11 +81,11 @@ public class ComposeCouponComponentRenderer : KuiklyComposeSemanticRenderer {
 
     @Composable
     override fun Render(node: EvaluatedNode.Semantic, ctx: KweaveRenderContext, viewport: KweaveViewport) {
-        val amount = node.props["amount"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val title = node.props["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val deadlineText = node.props["deadlineText"]?.jsonPrimitive?.contentOrNull
-            ?: node.props["expireText"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val claimed = node.props["claimed"]?.jsonPrimitive?.booleanOrNull ?: false
+        val amount = node.props.stringProp("amount").orEmpty()
+        val title = node.props.stringProp("title").orEmpty()
+        val deadlineText = node.props.stringProp("deadlineText")
+            ?: node.props.stringProp("expireText").orEmpty()
+        val claimed = node.props.booleanProp("claimed") ?: false
         val isEn = ctx.engine.locale == KweaveLocale.EN
         val claimedLabel = if (isEn) "Claimed" else "已领取"
         val claimLabel = if (isEn) "Claim" else "领取"
@@ -80,7 +101,7 @@ public class ComposeCouponComponentRenderer : KuiklyComposeSemanticRenderer {
         val rowMod = Modifier
             .clip(RoundedCornerShape(radius))
             .background(bgColor)
-            .let { if (!claimed && (node.action != null || node.track != null)) it.clickable { ctx.handleClick(node) } else it }
+            .let { if (!claimed && node.action != null) it.clickable { ctx.handleClick(node) } else it }
             .padding(horizontal = 12.dp, vertical = 10.dp)
 
         Row(
@@ -127,13 +148,11 @@ public class ComposeCountdownComponentRenderer(
 
     @Composable
     override fun Render(node: EvaluatedNode.Semantic, ctx: KweaveRenderContext, viewport: KweaveViewport) {
-        val rawDeadline = node.props["deadline"]?.jsonPrimitive?.longOrNull
-            ?: node.props["deadline"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
-            ?: 0L
+        val rawDeadline = node.props.longProp("deadline") ?: 0L
         val deadlineMs = if (rawDeadline in 1L..99_999_999_999L) rawDeadline * 1000L else rawDeadline
         val isEn = ctx.engine.locale == KweaveLocale.EN
-        val prefix = node.props["prefix"]?.jsonPrimitive?.contentOrNull ?: if (isEn) "Ends in " else "距结束 "
-        val expiredText = node.props["expiredText"]?.jsonPrimitive?.contentOrNull ?: if (isEn) "Ended" else "活动已结束"
+        val prefix = node.props.stringProp("prefix") ?: if (isEn) "Ends in " else "距结束 "
+        val expiredText = node.props.stringProp("expiredText") ?: if (isEn) "Ended" else "活动已结束"
 
         var remainingMs by remember(deadlineMs) { mutableStateOf(deadlineMs - clock.nowEpochMillis()) }
         LaunchedEffect(deadlineMs) {
@@ -169,17 +188,17 @@ public class ComposeBannerComponentRenderer : KuiklyComposeSemanticRenderer {
 
     @Composable
     override fun Render(node: EvaluatedNode.Semantic, ctx: KweaveRenderContext, viewport: KweaveViewport) {
-        val imageUrl = node.props["imageUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val imageUrl = node.props.stringProp("imageUrl").orEmpty()
         if (!ctx.engine.securityPolicy.isImageUrlAllowed(imageUrl)) return
-        val title = node.props["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val badgeText = node.props["badgeText"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val aspectRatio = (node.props["aspectRatio"]?.jsonPrimitive?.floatOrNull ?: 2.5f).coerceAtLeast(0.5f)
+        val title = node.props.stringProp("title").orEmpty()
+        val badgeText = node.props.stringProp("badgeText").orEmpty()
+        val aspectRatio = (node.props.floatProp("aspectRatio") ?: 2.5f).coerceAtLeast(0.5f)
         val radius = ctx.theme.resolveRadius("radius.card", 12f).dp
 
         val boxMod = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(radius))
-            .let { if (node.action != null || node.track != null) it.clickable { ctx.handleClick(node) } else it }
+            .let { if (node.action != null) it.clickable { ctx.handleClick(node) } else it }
 
         Box(modifier = boxMod) {
             Image(
@@ -214,9 +233,9 @@ public class ComposeCollapsibleComponentRenderer : KuiklyComposeSemanticRenderer
 
     @Composable
     override fun Render(node: EvaluatedNode.Semantic, ctx: KweaveRenderContext, viewport: KweaveViewport) {
-        val title = node.props["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val collapsedTitle = node.props["collapsedTitle"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val defaultExpanded = node.props["defaultExpanded"]?.jsonPrimitive?.booleanOrNull ?: false
+        val title = node.props.stringProp("title").orEmpty()
+        val collapsedTitle = node.props.stringProp("collapsedTitle").orEmpty()
+        val defaultExpanded = node.props.booleanProp("defaultExpanded") ?: false
         val contentNode = node.slots["content"]
         var expanded by remember(node.key, defaultExpanded) { mutableStateOf(defaultExpanded) }
         val theme = ctx.theme
@@ -249,6 +268,34 @@ public class ComposeCollapsibleComponentRenderer : KuiklyComposeSemanticRenderer
                 Box(modifier = Modifier.padding(top = 8.dp)) {
                     RenderComposeNode(contentNode, ctx, viewport)
                 }
+            }
+        }
+    }
+}
+
+public class ComposeSkeletonComponentRenderer : KuiklyComposeSemanticRenderer {
+    override val type: String = "skeleton"
+
+    @Composable
+    override fun Render(node: EvaluatedNode.Semantic, ctx: KweaveRenderContext, viewport: KweaveViewport) {
+        val lines = (node.props.intProp("lines") ?: 3).coerceIn(1, 10)
+        val lineHeight = (node.props.floatProp("lineHeight") ?: 14f).coerceIn(6f, 64f).dp
+        val radius = ctx.theme.resolveRadius("radius.sm", 6f).dp
+        val bgColor = Color(ctx.theme.resolveColor("surface.subtle", 0xFFF2F3F5))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (i in 0 until lines) {
+                val widthFraction = if (i == lines - 1 && lines > 1) 0.65f else 1.0f
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(widthFraction)
+                        .height(lineHeight)
+                        .clip(RoundedCornerShape(radius))
+                        .background(bgColor),
+                )
             }
         }
     }

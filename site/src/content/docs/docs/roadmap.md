@@ -48,9 +48,22 @@ description: 说明 Kweave 的立项背景、四档能力红线、风险应对�
 | 阶段 | 核心交付物 | 状态 |
 |---|---|---|
 | **P0：内核闭环** | `kweave-core` 冷热两阶段编译器、EBNF 沙箱、PurePipes、LRU 缓存与防抖/安全防线 | 已完成 |
-| **P1：双端渲染与语义组件** | `kweave-kuikly-core`（14 基础积木 + `KweaveCardView`）、`kweave-kuikly-compose`、`kweave-components`（`coupon`/`countdown`/`banner`）与任意 UI 覆盖注册 | 已完成 |
-| **P2：工程固化与契约治理** | Foundation 生命周期保护（重入队列/过期校验/幂等销毁）、`exportKweaveSchema` 任务、Maven 发布配置与 42 项单测 | 已完成 |
-| **P3：工具链与真机生态** | 接入配置平台 Schema 校验、扫码真机预览 Demo、Maven Central 正式发版 | 按需推进 |
+| **P1：双端渲染与语义组件** | `kweave-kuikly-core`（14 基础积木 + `KweaveCardView`）、`kweave-kuikly-compose`、`kweave-components`（`coupon`/`countdown`/`banner`/`collapsible`/`skeleton`）与任意 UI 覆盖注册 | 已完成 |
+| **P2：工程固化与契约治理** | Foundation 生命周期保护（重入队列/过期校验/幂等销毁）、`exportKweaveSchema` 任务、Maven 发布配置与回归单测 | 已完成 |
+| **P3：生态工具链与生产闭环** | 模板分发存储 SPI、Schema 自动发布与兼容检查、黄金树快照、在线 Playground、服务端 DSL Builder、Sample 示例、字体缩放保护与静态片段复用 | 已完成 |
+
+### P3 细化排期（生产落地演进）
+
+| 优先级 | 演进项 | 核心价值 |
+|---|---|---|
+| **P0** | **`KweaveTemplateStore` 模板分发与持久缓存 SPI** | 打通「内存 LRU → 磁盘缓存 → 远端拉取 → 内置兜底」完整生命周期，零网络库依赖 |
+| **P0** | **`kweave.schema.json` 固定 URL 发布 + CI Breaking-Change 检查** | 后端 IDE 直接 `$schema` 自动补全，CI 阻止删除/改名已有字段与 Design Token |
+| **P0** | **Golden Snapshot 黄金树快照测试** | 固化 14 基础积木与 5 内置组件的求值树快照，防止引擎重构导致线上行为回归 |
+| **P1** | **文档站在线 Playground** | 运营/后端/设计师在浏览器内实时编写、校验并预览卡片效果 |
+| **P1** | **服务端强类型 DSL Builder（`kweave-dsl-builder`）** | 替代手写裸 JSON，构建期直接联动 `KweaveTemplateValidator` 校验 |
+| **P1** | **最小可运行 Sample 工程（`kweave-sample`）** | 演示信息流混排、深浅色切换、弱网降级与自定义组件覆盖 |
+| **P2** | **系统字体缩放上限保护（`maxFontScale`）** | 防止系统大字号/老年模式撑爆紧凑营销卡片布局 |
+| **P2** | **信息流预求值与静态模板片段复用（`$defs` / `$ref`）** | 列表滑前预计算不可变树，纯声明式片段复用压缩大卡片 JSON 体积 |
 
 ## 五、与其他方案的关系速查
 

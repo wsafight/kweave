@@ -40,6 +40,18 @@ val exportKweaveSchema by tasks.registering(JavaExec::class) {
     args(outputFile.get().asFile.absolutePath)
 }
 
+val checkKweaveSchemaCompatibility by tasks.registering(JavaExec::class) {
+    group = "kweave"
+    description = "Checks freshly exported Kweave JSON Schema for breaking changes against site/public/schema/v1/kweave.schema.json"
+    dependsOn("jvmJar")
+    mainClass.set("io.kweave.components.KweaveSchemaDiffCli")
+    val jvmCompilation = kotlin.jvm().compilations["main"]
+    classpath = files(jvmCompilation.output.allOutputs, jvmCompilation.runtimeDependencyFiles)
+    val baseline = rootProject.file("site/public/schema/v1/kweave.schema.json")
+    inputs.file(baseline)
+    args(baseline.absolutePath)
+}
+
 val validateKweaveTemplate by tasks.registering(JavaExec::class) {
     group = "kweave"
     description = "Dry-run validates a Kweave template JSON (-Ptemplate=<path> [-Pdata=<path>] [-Puser=<path>])"

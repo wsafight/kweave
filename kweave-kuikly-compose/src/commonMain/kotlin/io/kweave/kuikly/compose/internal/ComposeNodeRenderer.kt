@@ -2,12 +2,13 @@ package io.kweave.kuikly.compose.internal
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import com.tencent.kuikly.compose.coil3.rememberAsyncImagePainter
 import com.tencent.kuikly.compose.foundation.Image
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.border
 import com.tencent.kuikly.compose.foundation.clickable
-import com.tencent.kuikly.compose.foundation.horizontalScroll
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.foundation.layout.Column
@@ -19,10 +20,13 @@ import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.layout.size
 import com.tencent.kuikly.compose.foundation.layout.widthIn
-import com.tencent.kuikly.compose.foundation.rememberScrollState
+import com.tencent.kuikly.compose.foundation.lazy.LazyRow
+import com.tencent.kuikly.compose.foundation.lazy.items
+import com.tencent.kuikly.compose.foundation.pager.HorizontalPager
+import com.tencent.kuikly.compose.foundation.pager.rememberPagerState
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
 import com.tencent.kuikly.compose.material3.Text
-import com.tencent.kuikly.compose.rememberAsyncImagePainter
+import kotlinx.coroutines.delay
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.alpha
@@ -69,7 +73,7 @@ internal fun RenderComposeNode(
     }
 
     val theme = ctx.theme
-    val interactive = if (node.action != null || node.track != null) {
+    val interactive = if (node.action != null) {
         modifier.clickable { ctx.handleClick(node) }
     } else {
         modifier
@@ -149,13 +153,12 @@ internal fun RenderComposeNode(
                 }
             }
         }
-        is EvaluatedNode.ScrollRow -> Row(
-            modifier = applyContainerModifier(interactive, theme, node.padding, null, null, node.margin, node.bg, node.radius, null, null, null, null)
-                .horizontalScroll(rememberScrollState()),
+        is EvaluatedNode.ScrollRow -> LazyRow(
+            modifier = applyContainerModifier(interactive, theme, node.padding, null, null, node.margin, node.bg, node.radius, null, null, null, null),
             horizontalArrangement = Arrangement.spacedBy(theme.resolveSpacing(node.gap, 0f).dp),
         ) {
-            node.children.forEach { child ->
-                key(child.key) { RenderComposeNode(child, ctx, viewport) }
+            items(node.children, key = { it.key }) { child ->
+                RenderComposeNode(child, ctx, viewport)
             }
         }
         is EvaluatedNode.Carousel -> {
@@ -164,27 +167,43 @@ internal fun RenderComposeNode(
             if (node.radius != null) {
                 carouselMod = carouselMod.clip(RoundedCornerShape(theme.resolveRadius(node.radius).dp))
             }
+            val pageCount = node.children.size
+            val pagerState = rememberPagerState(pageCount = { pageCount })
+            val autoPlayMs = node.autoPlayMs
+            if (autoPlayMs != null && autoPlayMs > 0L && pageCount > 1) {
+                LaunchedEffect(pagerState, autoPlayMs, pageCount) {
+                    val intervalMs = autoPlayMs.coerceAtLeast(1000L)
+                    while (true) {
+                        delay(intervalMs)
+                        val nextPage = (pagerState.currentPage + 1) % pageCount
+                        pagerState.animateScrollToPage(nextPage)
+                    }
+                }
+            }
             Box(modifier = carouselMod) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                ) {
-                    node.children.forEach { child ->
+                if (pageCount > 0) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { page ->
+                        val child = node.children[page]
                         key(child.key) { RenderComposeNode(child, ctx, viewport) }
                     }
                 }
-                if (node.indicator && node.children.size > 1) {
+                if (node.indicator && pageCount > 1) {
                     val activeColor = Color(theme.resolveColor("brand.primary", 0xFFFF5500))
                     val inactiveColor = Color(theme.resolveColor("border.subtle", 0xFFE5E6EB))
+                    val current = pagerState.currentPage
                     Row(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        node.children.indices.forEach { idx ->
+                        for (idx in 0 until pageCount) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = if (idx == 0) 12.dp else 6.dp, height = 6.dp)
+                                    .size(width = if (idx == current) 12.dp else 6.dp, height = 6.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(if (idx == 0) activeColor else inactiveColor),
+                                    .background(if (idx == current) activeColor else inactiveColor),
                             )
                         }
                     }
@@ -240,14 +259,15 @@ internal fun RenderComposeNode(
         is EvaluatedNode.Text -> {
             val style = theme.resolveTextStyle(node.textStyle)
             val colorHex = node.color?.let { theme.resolveColor(it, style.colorHex) } ?: style.colorHex
+            val scale = viewport.effectiveFontScale
             Text(
                 text = node.text,
                 color = Color(colorHex),
-                fontSize = style.fontSizeSp.sp,
-                lineHeight = style.lineHeightSp.sp,
+                fontSize = (style.fontSizeSp * scale).sp,
+                lineHeight = (style.lineHeightSp * scale).sp,
                 fontWeight = FontWeight(style.fontWeight),
                 textDecoration = if (node.strikethrough) TextDecoration.LineThrough else TextDecoration.None,
-                maxLines = node.maxLines,
+                maxLines = node.maxLines.coerceAtLeast(1),
                 overflow = if (node.ellipsis) TextOverflow.Ellipsis else TextOverflow.Clip,
                 textAlign = when (node.align?.lowercase()) {
                     "center" -> TextAlign.Center
@@ -258,6 +278,7 @@ internal fun RenderComposeNode(
             )
         }
         is EvaluatedNode.RichText -> {
+            val scale = viewport.effectiveFontScale
             val annotated = buildAnnotatedString {
                 node.spans.forEach { span ->
                     val style = theme.resolveTextStyle(span.textStyle)
@@ -265,7 +286,7 @@ internal fun RenderComposeNode(
                     withStyle(
                         SpanStyle(
                             color = Color(colorHex),
-                            fontSize = style.fontSizeSp.sp,
+                            fontSize = (style.fontSizeSp * scale).sp,
                             fontWeight = FontWeight(style.fontWeight),
                             textDecoration = if (span.strikethrough) TextDecoration.LineThrough else TextDecoration.None,
                         )
@@ -276,7 +297,7 @@ internal fun RenderComposeNode(
             }
             Text(
                 text = annotated,
-                maxLines = node.maxLines,
+                maxLines = node.maxLines.coerceAtLeast(1),
                 overflow = if (node.ellipsis) TextOverflow.Ellipsis else TextOverflow.Clip,
                 modifier = if (node.margin != null) interactive.padding(theme.resolveSpacing(node.margin).dp) else interactive,
             )
@@ -315,12 +336,13 @@ internal fun RenderComposeNode(
         }
         is EvaluatedNode.Progress -> {
             val shape = RoundedCornerShape(theme.resolveRadius(node.radius, 999f).dp)
+            val safeHeight = (node.height.takeIf { it.isFinite() && it > 0f } ?: 6f).dp
             Box(
-                modifier = interactive.fillMaxWidth().height(node.height.dp).clip(shape)
+                modifier = interactive.fillMaxWidth().height(safeHeight).clip(shape)
                     .background(Color(theme.resolveColor("surface.subtle"))),
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth(node.value.coerceIn(0f, 1f)).height(node.height.dp).clip(shape)
+                    modifier = Modifier.fillMaxWidth(node.value.coerceIn(0f, 1f)).height(safeHeight).clip(shape)
                         .background(Color(theme.resolveColor(node.tone, theme.resolveColor("brand.primary")))),
                 )
             }

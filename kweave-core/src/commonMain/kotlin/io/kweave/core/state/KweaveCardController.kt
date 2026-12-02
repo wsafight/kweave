@@ -22,12 +22,26 @@ public enum class KweaveWindowSizeClass {
 public data class KweaveViewport(
     val widthDp: Float = 390f,
     val expandedBreakpointDp: Float = DEFAULT_EXPANDED_BREAKPOINT_DP,
+    val fontScale: Float = 1.0f,
+    val maxFontScale: Float = DEFAULT_MAX_FONT_SCALE,
 ) {
     public val sizeClass: KweaveWindowSizeClass
         get() = if (widthDp >= expandedBreakpointDp) KweaveWindowSizeClass.EXPANDED else KweaveWindowSizeClass.COMPACT
 
+    /**
+     * Clamped font scale protecting compact marketing cards from layout overflow under extreme system font sizes.
+     */
+    public val effectiveFontScale: Float
+        get() {
+            val safeMax = maxFontScale.takeIf { it.isFinite() && it >= 1.0f } ?: DEFAULT_MAX_FONT_SCALE
+            val safeScale = fontScale.takeIf { it.isFinite() && it > 0f } ?: 1.0f
+            return safeScale.coerceIn(MIN_FONT_SCALE, safeMax)
+        }
+
     public companion object {
         public const val DEFAULT_EXPANDED_BREAKPOINT_DP: Float = 600f
+        public const val DEFAULT_MAX_FONT_SCALE: Float = 1.3f
+        public const val MIN_FONT_SCALE: Float = 0.8f
     }
 }
 

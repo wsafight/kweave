@@ -25,11 +25,11 @@ public class CouponComponentRenderer : KuiklySemanticRenderer {
         node: EvaluatedNode.Semantic,
         ctx: KuiklyRenderContext,
     ) {
-        val amount = node.props["amount"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val title = node.props["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val deadlineText = node.props["deadlineText"]?.jsonPrimitive?.contentOrNull
-            ?: node.props["expireText"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val claimed = node.props["claimed"]?.jsonPrimitive?.booleanOrNull ?: false
+        val amount = node.props.stringProp("amount").orEmpty()
+        val title = node.props.stringProp("title").orEmpty()
+        val deadlineText = node.props.stringProp("deadlineText")
+            ?: node.props.stringProp("expireText").orEmpty()
+        val claimed = node.props.booleanProp("claimed") ?: false
         val isEn = ctx.core.engine.locale == KweaveLocale.EN
         val claimedLabel = if (isEn) "Claimed" else "已领取"
         val claimLabel = if (isEn) "Claim" else "领取"
@@ -50,7 +50,7 @@ public class CouponComponentRenderer : KuiklySemanticRenderer {
                 borderRadius(radius)
             }
             event {
-                if (!claimed && (node.action != null || node.track != null)) {
+                if (!claimed && node.action != null) {
                     click { ctx.handleClick(node) }
                 }
                 if (node.track != null && ctx.core.exposureTracker != null) {

@@ -225,10 +225,12 @@ public class ExpressionParser(
         fun parseOr(depth: Int): ExprNode {
             checkDepth(depth)
             var left = parseAnd(depth)
+            var curDepth = depth
             while (peek() == Token.Or) {
                 consume()
-                checkDepth(depth + 1)
-                val right = parseAnd(depth + 1)
+                curDepth++
+                checkDepth(curDepth)
+                val right = parseAnd(curDepth)
                 left = ExprNode.Or(left, right)
             }
             return left
@@ -237,10 +239,12 @@ public class ExpressionParser(
         private fun parseAnd(depth: Int): ExprNode {
             checkDepth(depth)
             var left = parseNot(depth)
+            var curDepth = depth
             while (peek() == Token.And) {
                 consume()
-                checkDepth(depth + 1)
-                val right = parseNot(depth + 1)
+                curDepth++
+                checkDepth(curDepth)
+                val right = parseNot(curDepth)
                 left = ExprNode.And(left, right)
             }
             return left

@@ -56,8 +56,8 @@ internal fun ViewContainer<*, *>.renderText(
     Text {
         attr {
             text(node.text)
-            applyTextStyle(style, ctx.theme, node.color)
-            lines(node.maxLines)
+            applyTextStyle(style, ctx.theme, node.color, ctx.viewport.effectiveFontScale)
+            lines(node.maxLines.coerceAtLeast(1))
             if (node.ellipsis) textOverFlowTail() else textOverFlowClip()
             if (node.strikethrough) textDecorationLineThrough()
             when (node.align?.lowercase()) {
@@ -81,19 +81,20 @@ internal fun ViewContainer<*, *>.renderRichText(
 ) {
     RichText {
         attr {
-            lines(node.maxLines)
+            lines(node.maxLines.coerceAtLeast(1))
             if (node.ellipsis) textOverFlowTail() else textOverFlowClip()
             node.flex?.takeIf { it > 0f }?.let { flex(it) }
             applyMargin(ctx.theme, node.margin, gapV, gapH)
             node.accessibilityLabel?.let { accessibility(it) }
         }
         event { bindInteractions(node, ctx) }
+        val scale = ctx.viewport.effectiveFontScale
         node.spans.forEach { span ->
             val style = ctx.theme.resolveTextStyle(span.textStyle)
             Span {
                 text(span.text)
-                fontSize(style.fontSizeSp)
-                lineHeight(style.lineHeightSp)
+                fontSize(style.fontSizeSp * scale)
+                lineHeight(style.lineHeightSp * scale)
                 val colorHex = span.color?.let { ctx.theme.resolveColor(it, style.colorHex) } ?: style.colorHex
                 color(Color(colorHex))
                 if (span.strikethrough) textDecorationLineThrough()
@@ -138,7 +139,7 @@ internal fun ViewContainer<*, *>.renderButton(
             if (gapH > 0f) marginLeft(gapH)
             node.accessibilityLabel?.let { accessibility(it) }
         }
-        event { if (node.enabled) bindInteractions(node, ctx) }
+        event { bindInteractions(node, ctx, allowClick = node.enabled) }
         Text {
             attr {
                 text(node.text)
@@ -193,11 +194,12 @@ internal fun ViewContainer<*, *>.renderProgress(
     val trackHex = ctx.theme.resolveColor("surface.subtle")
     val fillHex = ctx.theme.resolveColor(node.tone, ctx.theme.resolveColor("brand.primary"))
     val fraction = node.value.coerceIn(0f, 1f)
+    val safeHeight = node.height.takeIf { it.isFinite() && it > 0f } ?: 6f
 
     View {
         attr {
             flexDirectionRow()
-            height(node.height)
+            height(safeHeight)
             backgroundColor(Color(trackHex))
             borderRadius(radius)
             if (gapV > 0f) marginTop(gapV)
@@ -207,7 +209,7 @@ internal fun ViewContainer<*, *>.renderProgress(
             View {
                 attr {
                     flex(fraction)
-                    height(node.height)
+                    height(safeHeight)
                     backgroundColor(Color(fillHex))
                     borderRadius(radius)
                 }

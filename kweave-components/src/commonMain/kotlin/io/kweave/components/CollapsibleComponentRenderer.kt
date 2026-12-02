@@ -119,9 +119,9 @@ public class CollapsibleComponentRenderer : KuiklySemanticRenderer {
         node: EvaluatedNode.Semantic,
         ctx: KuiklyRenderContext,
     ) {
-        val title = node.props["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val collapsedTitle = node.props["collapsedTitle"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val defaultExpanded = node.props["defaultExpanded"]?.jsonPrimitive?.booleanOrNull ?: false
+        val title = node.props.stringProp("title").orEmpty()
+        val collapsedTitle = node.props.stringProp("collapsedTitle").orEmpty()
+        val defaultExpanded = node.props.booleanProp("defaultExpanded") ?: false
         // Prefer pre-evaluated slot from KweaveEvaluator (shares parent DataContext, quotas, and TemplateCache)
         val evaluatedContent = node.slots["content"] ?: evaluateContentNode(ctx.core.engine, node.props["content"])
 

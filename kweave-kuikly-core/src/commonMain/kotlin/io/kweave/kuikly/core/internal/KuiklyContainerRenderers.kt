@@ -128,7 +128,23 @@ internal fun ViewContainer<*, *>.renderStack(
             )
         }
         event { bindInteractions(node, ctx) }
-        node.children.forEach { child -> renderNode(child, childCtx) }
+        node.children.forEachIndexed { idx, child ->
+            if (idx == 0 || child is EvaluatedNode.Badge) {
+                renderNode(child, childCtx)
+            } else {
+                // Overlay subsequent non-badge children on top of the base layer to match Compose Box semantics
+                View {
+                    attr {
+                        positionAbsolute()
+                        top(0f)
+                        left(0f)
+                        right(0f)
+                        bottom(0f)
+                    }
+                    renderNode(child, childCtx)
+                }
+            }
+        }
     }
 }
 

@@ -1,0 +1,802 @@
+---
+const base = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+const withBase = (path: string) => `${base}${path.replace(/^\/+/, '')}`;
+const schemaUrl = withBase('schema/v1/kweave.schema.json');
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kweave Playground — 在线 SDUI 校验与实时预览</title>
+    <link rel="icon" type="image/svg+xml" href={withBase('favicon.svg')} />
+    <style>
+      :root {
+        --bg: #0f1117;
+        --panel: #161922;
+        --border: #262b38;
+        --text: #eef1f6;
+        --muted: #8b93a7;
+        --accent: #ff5500;
+        --ok: #22c55e;
+        --warn: #f59e0b;
+        --err: #ef4444;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border);
+        background: var(--panel);
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 16px;
+        color: var(--text);
+        text-decoration: none;
+      }
+      .badge {
+        font-size: 11px;
+        background: rgba(255, 85, 0, 0.16);
+        color: #ff7a33;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-weight: 600;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      select, button, .link-btn {
+        background: #1f2430;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 13px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover, .link-btn:hover { border-color: var(--accent); }
+      button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+      main {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 14px;
+        padding: 14px 18px;
+        min-height: 0;
+      }
+      @media (max-width: 960px) {
+        main { grid-template-columns: 1fr; }
+      }
+      .editors {
+        display: grid;
+        grid-template-rows: 1.5fr 1fr;
+        gap: 12px;
+        min-height: 620px;
+      }
+      .pane {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .pane-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 14px;
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      textarea {
+        flex: 1;
+        width: 100%;
+        background: transparent;
+        color: #dce3f0;
+        border: none;
+        outline: none;
+        padding: 12px 14px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12.5px;
+        line-height: 1.55;
+        resize: none;
+      }
+      .preview-col {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .device-stage {
+        flex: 1;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 20px;
+        background: radial-gradient(circle at top, #1d2230, #12151e);
+        overflow: auto;
+      }
+      .phone {
+        width: 375px;
+        max-width: 100%;
+        border-radius: 24px;
+        border: 6px solid #262c3a;
+        overflow: hidden;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+      .phone-body {
+        padding: 14px;
+        min-height: 360px;
+        transition: background 0.2s;
+      }
+      .diag-list {
+        padding: 10px 14px;
+        max-height: 180px;
+        overflow: auto;
+        font-size: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .diag-item {
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .diag-ok { background: rgba(34, 197, 94, 0.12); color: var(--ok); }
+      .diag-warn { background: rgba(245, 158, 11, 0.14); color: var(--warn); }
+      .diag-err { background: rgba(239, 68, 68, 0.14); color: var(--err); }
+      .toast {
+        position: fixed;
+        bottom: 18px;
+        right: 18px;
+        background: #1f2430;
+        border: 1px solid var(--accent);
+        color: #fff;
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        display: none;
+        z-index: 99;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href={withBase('')}>
+        <span>Kweave Playground</span>
+        <span class="badge">SDUI Live Validator</span>
+      </a>
+      <div class="toolbar">
+        <select id="presetSelect" aria-label="选择预设模板">
+          <option value="promo">营销补贴 + 优惠券列表</option>
+          <option value="grid">金刚位响应式网格</option>
+          <option value="collapsible">折叠手风琴 + 倒计时 + 骨架屏</option>
+          <option value="degrade">安全拦截与降级演示</option>
+        </select>
+        <button id="themeToggle" type="button">浅色主题</button>
+        <a class="link-btn" href={schemaUrl} target="_blank" rel="noopener">JSON Schema v1</a>
+        <a class="link-btn" href={withBase('docs/getting-started/')}>文档首页</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="editors">
+        <div class="pane">
+          <div class="pane-header">
+            <span>templateJson（布局模板）</span>
+            <span id="metaInfo">schemaVersion: 1</span>
+          </div>
+          <textarea id="templateInput" spellcheck="false"></textarea>
+        </div>
+        <div class="pane">
+          <div class="pane-header">
+            <span>dataJson（业务数据）</span>
+            <span>支持 &#123;&#123;data.*&#125;&#125; / ?? / | fenToYuan | numberCompact | truncate</span>
+          </div>
+          <textarea id="dataInput" spellcheck="false"></textarea>
+        </div>
+      </section>
+
+      <section class="preview-col">
+        <div class="pane" style="flex: 1;">
+          <div class="pane-header">
+            <span>实时卡片预览（375dp 视口）</span>
+            <span id="renderStats">0 nodes</span>
+          </div>
+          <div class="device-stage">
+            <div class="phone">
+              <div id="phoneBody" class="phone-body"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pane">
+          <div class="pane-header">
+            <span>契约与安全校验诊断</span>
+            <span id="statusBadge">就绪</span>
+          </div>
+          <div id="diagList" class="diag-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast"></div>
+
+    <script is:inline>
+      const THEMES = {
+        light: {
+          isDark: false,
+          colors: {
+            "surface.page": "#F5F6F7", "surface.card": "#FFFFFF", "surface.subtle": "#F0F2F5",
+            "text.primary": "#1F2329", "text.secondary": "#646A73", "text.muted": "#8F959E",
+            "text.onBrand": "#FFFFFF", "brand": "#FF5500", "brand.primary": "#FF5500",
+            "brand.subtle": "#FFF2EB", "border.subtle": "#E5E6EB", "border.strong": "#C9CDD4"
+          },
+          spacing: { "space.none": 0, "space.xs": 4, "space.sm": 8, "space.md": 12, "space.lg": 16, "space.xl": 24 },
+          radii: { "radius.none": 0, "radius.sm": 4, "radius.card": 12, "radius.pill": 999 },
+          textStyles: {
+            title: { size: 18, lh: 24, weight: 600, color: "#1F2329" },
+            subtitle: { size: 15, lh: 22, weight: 500, color: "#1F2329" },
+            body: { size: 14, lh: 20, weight: 400, color: "#1F2329" },
+            emphasis: { size: 14, lh: 20, weight: 600, color: "#FF5500" },
+            caption: { size: 12, lh: 16, weight: 400, color: "#646A73" }
+          }
+        },
+        dark: {
+          isDark: true,
+          colors: {
+            "surface.page": "#111214", "surface.card": "#1C1E22", "surface.subtle": "#26292E",
+            "text.primary": "#F2F3F5", "text.secondary": "#A6ABB5", "text.muted": "#7B818C",
+            "text.onBrand": "#FFFFFF", "brand": "#FF6A1F", "brand.primary": "#FF6A1F",
+            "brand.subtle": "#332018", "border.subtle": "#2E3138", "border.strong": "#454952"
+          },
+          spacing: { "space.none": 0, "space.xs": 4, "space.sm": 8, "space.md": 12, "space.lg": 16, "space.xl": 24 },
+          radii: { "radius.none": 0, "radius.sm": 4, "radius.card": 12, "radius.pill": 999 },
+          textStyles: {
+            title: { size: 18, lh: 24, weight: 600, color: "#F2F3F5" },
+            subtitle: { size: 15, lh: 22, weight: 500, color: "#F2F3F5" },
+            body: { size: 14, lh: 20, weight: 400, color: "#F2F3F5" },
+            emphasis: { size: 14, lh: 20, weight: 600, color: "#FF6A1F" },
+            caption: { size: 12, lh: 16, weight: 400, color: "#A6ABB5" }
+          }
+        }
+      };
+
+      const PRESETS = {
+        promo: {
+          template: {
+            schemaVersion: 1,
+            templateId: "home_promo_card",
+            minEngineVersion: "0.1.0",
+            root: {
+              type: "column",
+              padding: "space.md",
+              gap: "space.sm",
+              bg: "surface.card",
+              radius: "radius.card",
+              children: [
+                {
+                  type: "row",
+                  justify: "spaceBetween",
+                  align: "center",
+                  children: [
+                    { type: "text", text: "{{data.title ?? '限时特惠'}}", textStyle: "title" },
+                    { type: "badge", text: "热销 {{data.soldCount | numberCompact}}", tone: "brand.primary" }
+                  ]
+                },
+                { type: "text", text: "活动进度 75%，满减券限量发放", textStyle: "caption" },
+                { type: "progress", value: "{{data.progress}}", tone: "brand.primary", height: 6 },
+                {
+                  type: "scrollRow",
+                  gap: "space.sm",
+                  repeat: { for: "{{data.coupons}}", as: "item", key: "{{item.id}}", maxCount: 10 },
+                  itemTemplate: {
+                    type: "coupon",
+                    amount: "{{item.amountFen | fenToYuan}}",
+                    title: "{{item.title}}",
+                    deadlineText: "今日 24:00 到期",
+                    claimed: "{{item.claimed}}",
+                    action: { type: "dispatch", name: "claim_coupon", params: { id: "{{item.id}}" } }
+                  }
+                },
+                {
+                  type: "button",
+                  text: "去会场逛逛",
+                  tone: "brand.primary",
+                  action: { type: "navigate", url: "https://m.example.com/promo" }
+                }
+              ]
+            }
+          },
+          data: {
+            title: "双十二超级补贴",
+            soldCount: 128500,
+            progress: "0.75",
+            coupons: [
+              { id: "c1", amountFen: 1500, title: "满99可用", claimed: false },
+              { id: "c2", amountFen: 3000, title: "满199可用", claimed: false },
+              { id: "c3", amountFen: 500, title: "无门槛券", claimed: true }
+            ]
+          }
+        },
+        grid: {
+          template: {
+            schemaVersion: 1,
+            templateId: "kingkong_grid",
+            root: {
+              type: "column",
+              padding: "space.md",
+              gap: "space.sm",
+              bg: "surface.card",
+              radius: "radius.card",
+              children: [
+                { type: "text", text: "频道金刚位", textStyle: "subtitle" },
+                {
+                  type: "grid",
+                  columns: { compact: 2, expanded: 4 },
+                  gap: "space.sm",
+                  repeat: { for: "{{data.channels}}", as: "ch", key: "{{ch.id}}" },
+                  itemTemplate: {
+                    type: "column",
+                    padding: "space.sm",
+                    bg: "surface.subtle",
+                    radius: "radius.sm",
+                    gap: "space.xs",
+                    action: { type: "navigate", url: "{{ch.url}}" },
+                    children: [
+                      { type: "text", text: "{{ch.name}}", textStyle: "subtitle" },
+                      { type: "text", text: "{{ch.desc | truncate(12)}}", textStyle: "caption" }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          data: {
+            channels: [
+              { id: "1", name: "百亿补贴", desc: "官方正品低价直降不停歇", url: "https://m.example.com/1" },
+              { id: "2", name: "限时秒杀", desc: "每日整点抢购好货", url: "https://m.example.com/2" },
+              { id: "3", name: "会员专享", desc: "折上95折叠加免邮", url: "https://m.example.com/3" },
+              { id: "4", name: "新人礼遇", desc: "首单立减20元起", url: "https://m.example.com/4" }
+            ]
+          }
+        },
+        collapsible: {
+          template: {
+            schemaVersion: 1,
+            templateId: "collapsible_demo",
+            root: {
+              type: "column",
+              padding: "space.md",
+              gap: "space.sm",
+              bg: "surface.card",
+              radius: "radius.card",
+              children: [
+                { type: "countdown", deadline: 1893456000000, prefix: "距结束 " },
+                {
+                  type: "collapsible",
+                  title: "展开查看活动规则",
+                  collapsedTitle: "收起活动规则",
+                  defaultExpanded: true,
+                  content: {
+                    type: "column",
+                    gap: "space.xs",
+                    children: [
+                      { type: "text", text: "1. 仅限注册用户参与，每人每日限领 3 张。", textStyle: "caption" },
+                      { type: "text", text: "2. 折叠态内容零 View 分配，不触发整树重算。", textStyle: "caption" }
+                    ]
+                  }
+                },
+                { type: "divider" },
+                { type: "text", text: "骨架屏占位组件", textStyle: "caption" },
+                { type: "skeleton", lines: 3, lineHeight: 12 }
+              ]
+            }
+          },
+          data: {}
+        },
+        degrade: {
+          template: {
+            schemaVersion: 1,
+            templateId: "security_and_fallback",
+            root: {
+              type: "column",
+              padding: "space.md",
+              gap: "space.sm",
+              bg: "surface.card",
+              radius: "radius.card",
+              children: [
+                { type: "text", text: "三级安全防线演示", textStyle: "title" },
+                {
+                  type: "futureHoloCard",
+                  fallback: {
+                    type: "text",
+                    text: "老版本客户端已自动降级为 fallback 文本节点",
+                    textStyle: "emphasis"
+                  }
+                },
+                {
+                  type: "button",
+                  text: "非法 javascript: 链接将被拦截",
+                  action: { type: "navigate", url: "javascript:alert(1)" }
+                }
+              ]
+            }
+          },
+          data: {}
+        }
+      };
+
+      const KNOWN_PRIMITIVES = new Set(["column","row","stack","scrollRow","carousel","grid","image","text","richText","button","badge","progress","divider","spacer"]);
+      const KNOWN_SEMANTICS = new Set(["coupon","countdown","banner","collapsible","skeleton"]);
+
+      let currentTheme = "light";
+      const templateInput = document.getElementById("templateInput");
+      const dataInput = document.getElementById("dataInput");
+      const phoneBody = document.getElementById("phoneBody");
+      const diagList = document.getElementById("diagList");
+      const statusBadge = document.getElementById("statusBadge");
+      const renderStats = document.getElementById("renderStats");
+      const presetSelect = document.getElementById("presetSelect");
+      const themeToggle = document.getElementById("themeToggle");
+      const toastEl = document.getElementById("toast");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.style.display = "block";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.style.display = "none"; }, 2200);
+      }
+
+      function resolvePath(pathStr, scope) {
+        const parts = pathStr.trim().split(".").filter(Boolean);
+        if (!parts.length) return undefined;
+        let cur = scope[parts[0]];
+        for (let i = 1; i < parts.length; i++) {
+          if (cur == null) return undefined;
+          const seg = parts[i];
+          if (seg === "length" && (Array.isArray(cur) || typeof cur === "string")) {
+            cur = cur.length;
+          } else {
+            cur = cur[seg];
+          }
+        }
+        return cur;
+      }
+
+      function applyPipe(val, rawPipe) {
+        if (val == null) return val;
+        const m = rawPipe.trim().match(/^(\w+)(?:\((.*)\))?$/);
+        if (!m) return val;
+        const [, name, argStr] = m;
+        const arg = argStr ? argStr.trim().replace(/^['"]|['"]$/g, "") : "";
+        if (name === "fenToYuan") {
+          const n = Number(val);
+          if (!Number.isFinite(n)) return val;
+          return (n / 100).toFixed(2).replace(/\.?0+$/, "");
+        }
+        if (name === "numberCompact") {
+          const n = Number(val);
+          if (!Number.isFinite(n)) return val;
+          if (Math.abs(n) >= 1e8) return (n / 1e8).toFixed(1).replace(/\.0$/, "") + "亿";
+          if (Math.abs(n) >= 1e4) return (n / 1e4).toFixed(1).replace(/\.0$/, "") + "万";
+          return String(n);
+        }
+        if (name === "truncate") {
+          const max = parseInt(arg || "20", 10);
+          const s = String(val);
+          return s.length > max ? s.slice(0, max) + "…" : s;
+        }
+        return val;
+      }
+
+      function evalTemplateStr(raw, scope) {
+        if (typeof raw !== "string") return raw == null ? "" : String(raw);
+        if (!raw.includes("{{")) return raw;
+        return raw.replace(/\{\{([\s\S]*?)\}\}/g, (_, body) => {
+          const segments = body.split("|").map(s => s.trim());
+          const head = segments[0];
+          const [pathPart, fallbackRaw] = head.split("??").map(s => s.trim());
+          let val = resolvePath(pathPart, scope);
+          if (val == null && fallbackRaw !== undefined) {
+            val = fallbackRaw.replace(/^['"]|['"]$/g, "");
+          }
+          for (let i = 1; i < segments.length; i++) {
+            val = applyPipe(val, segments[i]);
+          }
+          return val == null ? "" : String(val);
+        });
+      }
+
+      function isSafeUrl(url) {
+        if (typeof url !== "string") return false;
+        const t = url.trim().toLowerCase();
+        if (t.startsWith("javascript:") || t.startsWith("file:") || t.startsWith("data:")) return false;
+        return t.startsWith("https://") || t.startsWith("myapp://");
+      }
+
+      function renderPlayground() {
+        const issues = [];
+        let tpl, data;
+        try {
+          tpl = JSON.parse(templateInput.value);
+        } catch (e) {
+          issues.push({ level: "err", msg: "templateJson 解析失败: " + e.message });
+        }
+        try {
+          data = JSON.parse(dataInput.value || "{}");
+        } catch (e) {
+          issues.push({ level: "err", msg: "dataJson 解析失败: " + e.message });
+        }
+
+        const theme = THEMES[currentTheme];
+        phoneBody.style.background = theme.colors["surface.page"];
+        phoneBody.innerHTML = "";
+
+        if (!tpl || !tpl.root) {
+          if (!issues.length) issues.push({ level: "err", msg: "缺少必填字段 root" });
+          renderDiagnostics(issues, 0);
+          return;
+        }
+
+        let nodeCount = 0;
+        function buildEl(node, scope) {
+          if (!node || typeof node !== "object") return null;
+          nodeCount++;
+          const type = node.type;
+
+          if (node.action && node.action.type === "navigate") {
+            const resolvedUrl = evalTemplateStr(node.action.url || "", scope);
+            if (!isSafeUrl(resolvedUrl)) {
+              issues.push({ level: "err", msg: `安全策略拦截 navigate.url: ${resolvedUrl}` });
+            }
+          }
+
+          if (!KNOWN_PRIMITIVES.has(type) && !KNOWN_SEMANTICS.has(type)) {
+            if (node.fallback) {
+              issues.push({ level: "warn", msg: `未注册组件 '${type}'，已降级渲染 fallback` });
+              return buildEl(node.fallback, scope);
+            }
+            issues.push({ level: "err", msg: `未注册组件 '${type}' 且缺少 fallback` });
+            return null;
+          }
+
+          const el = document.createElement("div");
+          const pad = theme.spacing[node.padding] ?? 0;
+          const gap = theme.spacing[node.gap] ?? 0;
+          const radius = theme.radii[node.radius] ?? 0;
+          if (pad) el.style.padding = pad + "px";
+          if (node.bg && theme.colors[node.bg]) el.style.background = theme.colors[node.bg];
+          if (radius) el.style.borderRadius = radius + "px";
+
+          if (node.action) {
+            el.style.cursor = "pointer";
+            el.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              if (node.action.type === "navigate") {
+                const url = evalTemplateStr(node.action.url || "", scope);
+                showToast(isSafeUrl(url) ? `Navigate -> ${url}` : `Blocked unsafe URL: ${url}`);
+              } else if (node.action.type === "dispatch") {
+                showToast(`Dispatch -> ${node.action.name}`);
+              }
+            });
+          }
+
+          const mountChildren = (container) => {
+            if (node.repeat && node.itemTemplate) {
+              const listPath = String(node.repeat.for || "").replace(/^\{\{|\}\}$/g, "").trim();
+              const arr = resolvePath(listPath, scope);
+              if (Array.isArray(arr)) {
+                const alias = node.repeat.as || "item";
+                const max = Math.min(arr.length, node.repeat.maxCount || 50);
+                for (let i = 0; i < max; i++) {
+                  const childEl = buildEl(node.itemTemplate, { ...scope, [alias]: arr[i], index: i });
+                  if (childEl) container.appendChild(childEl);
+                }
+              }
+            }
+            (node.children || []).forEach(c => {
+              const childEl = buildEl(c, scope);
+              if (childEl) container.appendChild(childEl);
+            });
+          };
+
+          if (type === "column") {
+            el.style.display = "flex";
+            el.style.flexDirection = "column";
+            el.style.gap = gap + "px";
+            mountChildren(el);
+          } else if (type === "row") {
+            el.style.display = "flex";
+            el.style.flexDirection = "row";
+            el.style.gap = gap + "px";
+            if (node.justify === "spaceBetween") el.style.justifyContent = "space-between";
+            if (node.align === "center") el.style.alignItems = "center";
+            mountChildren(el);
+          } else if (type === "scrollRow") {
+            el.style.display = "flex";
+            el.style.flexDirection = "row";
+            el.style.overflowX = "auto";
+            el.style.gap = gap + "px";
+            mountChildren(el);
+          } else if (type === "grid") {
+            const cols = (node.columns && node.columns.compact) || 2;
+            el.style.display = "grid";
+            el.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+            el.style.gap = gap + "px";
+            mountChildren(el);
+          } else if (type === "text") {
+            const st = theme.textStyles[node.textStyle] || theme.textStyles.body;
+            el.textContent = evalTemplateStr(node.text || "", scope);
+            el.style.fontSize = st.size + "px";
+            el.style.lineHeight = st.lh + "px";
+            el.style.fontWeight = st.weight;
+            el.style.color = (node.color && theme.colors[node.color]) || st.color;
+          } else if (type === "badge") {
+            el.textContent = evalTemplateStr(node.text || "", scope);
+            el.style.display = "inline-block";
+            el.style.padding = "2px 8px";
+            el.style.fontSize = "11px";
+            el.style.fontWeight = "600";
+            el.style.borderRadius = "4px";
+            el.style.background = theme.colors[node.tone] || theme.colors["brand.primary"];
+            el.style.color = theme.colors["text.onBrand"];
+          } else if (type === "button") {
+            el.textContent = evalTemplateStr(node.text || "", scope);
+            el.style.textAlign = "center";
+            el.style.padding = "9px 16px";
+            el.style.fontSize = "14px";
+            el.style.fontWeight = "600";
+            el.style.borderRadius = "999px";
+            el.style.background = theme.colors[node.tone] || theme.colors["brand.primary"];
+            el.style.color = theme.colors["text.onBrand"];
+          } else if (type === "progress") {
+            const v = Math.max(0, Math.min(1, parseFloat(evalTemplateStr(node.value || "0", scope)) || 0));
+            el.style.height = (node.height || 6) + "px";
+            el.style.background = theme.colors["surface.subtle"];
+            el.style.borderRadius = "999px";
+            el.style.overflow = "hidden";
+            const fill = document.createElement("div");
+            fill.style.width = (v * 100) + "%";
+            fill.style.height = "100%";
+            fill.style.background = theme.colors[node.tone] || theme.colors["brand.primary"];
+            el.appendChild(fill);
+          } else if (type === "divider") {
+            el.style.height = "1px";
+            el.style.background = theme.colors["border.subtle"];
+          } else if (type === "coupon") {
+            const amount = evalTemplateStr(node.amount || "", scope);
+            const title = evalTemplateStr(node.title || "", scope);
+            const claimed = String(evalTemplateStr(String(node.claimed ?? false), scope)) === "true";
+            el.style.display = "flex";
+            el.style.alignItems = "center";
+            el.style.gap = "10px";
+            el.style.padding = "10px 12px";
+            el.style.borderRadius = "12px";
+            el.style.background = theme.colors["brand.subtle"];
+            el.style.flexShrink = "0";
+            el.innerHTML = `<div><div style="font-size:18px;font-weight:700;color:${claimed ? theme.colors['text.muted'] : theme.colors['brand.primary']}">¥${amount}</div><div style="font-size:11px;color:${theme.colors['text.primary']}">${title}</div></div><div style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;background:${claimed ? theme.colors['text.muted'] : theme.colors['brand.primary']};color:#fff">${claimed ? '已领取' : '领取'}</div>`;
+          } else if (type === "countdown") {
+            el.textContent = (node.prefix || "距结束 ") + "02:18:45";
+            el.style.fontSize = "14px";
+            el.style.fontWeight = "600";
+            el.style.color = theme.colors["brand.primary"];
+          } else if (type === "collapsible") {
+            let expanded = Boolean(node.defaultExpanded);
+            el.style.background = theme.colors["surface.subtle"];
+            el.style.borderRadius = "10px";
+            el.style.padding = "10px 12px";
+            const hdr = document.createElement("div");
+            hdr.style.display = "flex";
+            hdr.style.justifyContent = "space-between";
+            hdr.style.cursor = "pointer";
+            hdr.style.fontSize = "13px";
+            hdr.style.fontWeight = "600";
+            hdr.style.color = theme.colors["text.primary"];
+            const bodyBox = document.createElement("div");
+            bodyBox.style.marginTop = "8px";
+            const sync = () => {
+              hdr.innerHTML = `<span>${expanded && node.collapsedTitle ? node.collapsedTitle : node.title}</span><span>${expanded ? "▲" : "▼"}</span>`;
+              bodyBox.style.display = expanded ? "block" : "none";
+            };
+            hdr.onclick = () => { expanded = !expanded; sync(); };
+            if (node.content) {
+              const contentEl = buildEl(node.content, scope);
+              if (contentEl) bodyBox.appendChild(contentEl);
+            }
+            sync();
+            el.appendChild(hdr);
+            el.appendChild(bodyBox);
+          } else if (type === "skeleton") {
+            el.style.display = "flex";
+            el.style.flexDirection = "column";
+            el.style.gap = "8px";
+            const lines = Math.max(1, Math.min(10, node.lines || 3));
+            const h = node.lineHeight || 12;
+            for (let i = 0; i < lines; i++) {
+              const bar = document.createElement("div");
+              bar.style.height = h + "px";
+              bar.style.width = (i === lines - 1 && lines > 1) ? "65%" : "100%";
+              bar.style.borderRadius = "6px";
+              bar.style.background = theme.colors["surface.subtle"];
+              el.appendChild(bar);
+            }
+          }
+          return el;
+        }
+
+        const rootEl = buildEl(tpl.root, { data, user: {} });
+        if (rootEl) phoneBody.appendChild(rootEl);
+        renderDiagnostics(issues, nodeCount);
+      }
+
+      function renderDiagnostics(issues, nodeCount) {
+        renderStats.textContent = `${nodeCount} nodes`;
+        diagList.innerHTML = "";
+        const hasErr = issues.some(i => i.level === "err");
+        statusBadge.textContent = hasErr ? `发现 ${issues.length} 项问题` : "校验通过";
+        statusBadge.style.color = hasErr ? "var(--err)" : "var(--ok)";
+        if (!issues.length) {
+          const ok = document.createElement("div");
+          ok.className = "diag-item diag-ok";
+          ok.textContent = "PASS: 模板结构、Design Token 与安全策略校验通过。";
+          diagList.appendChild(ok);
+          return;
+        }
+        issues.forEach(i => {
+          const item = document.createElement("div");
+          item.className = "diag-item " + (i.level === "err" ? "diag-err" : "diag-warn");
+          item.textContent = `[${i.level.toUpperCase()}] ${i.msg}`;
+          diagList.appendChild(item);
+        });
+      }
+
+      function loadPreset(key) {
+        const p = PRESETS[key] || PRESETS.promo;
+        templateInput.value = JSON.stringify(p.template, null, 2);
+        dataInput.value = JSON.stringify(p.data, null, 2);
+        renderPlayground();
+      }
+
+      presetSelect.addEventListener("change", () => loadPreset(presetSelect.value));
+      templateInput.addEventListener("input", renderPlayground);
+      dataInput.addEventListener("input", renderPlayground);
+      themeToggle.addEventListener("click", () => {
+        currentTheme = currentTheme === "light" ? "dark" : "light";
+        themeToggle.textContent = currentTheme === "light" ? "浅色主题" : "深色主题";
+        themeToggle.classList.toggle("active", currentTheme === "dark");
+        renderPlayground();
+      });
+
+      loadPreset("promo");
+    </script>
+  </body>
+</html>

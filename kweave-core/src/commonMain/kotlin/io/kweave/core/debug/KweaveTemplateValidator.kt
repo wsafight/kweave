@@ -4,9 +4,13 @@ import io.kweave.core.EvaluateResult
 import io.kweave.core.KweaveEngine
 import io.kweave.core.compiler.CompileResult
 import io.kweave.core.contract.KweaveQuotas
+import io.kweave.core.evaluator.DataContext
+import io.kweave.core.evaluator.KweaveEnv
 import io.kweave.core.registry.KweaveClock
 import io.kweave.core.registry.KweaveComponentRenderer
 import io.kweave.core.telemetry.KweaveTelemetry
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Severity of a dry-run template validation finding.
@@ -140,12 +144,35 @@ public class KweaveTemplateValidator(
             )
         }
 
+        val dataJsonParser = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
+        val parsedData = runCatching { dataJsonParser.parseToJsonElement(mockDataJson) }
+            .getOrElse { ex ->
+                issues.add(ValidationIssue(ValidationSeverity.ERROR, "data", "Invalid mock data JSON: ${ex.message}"))
+                return ValidationReport(
+                    valid = false,
+                    templateId = compiled.templateId,
+                    compiledNodeCount = compiled.compiledNodeCount,
+                    compileDurationMicros = compileMicros,
+                    evalDurationMicros = 0L,
+                    issues = issues,
+                    treeDump = null,
+                )
+            }
+        val parsedUser = if (mockUserJson.isNullOrBlank()) {
+            JsonObject(emptyMap())
+        } else {
+            runCatching { dataJsonParser.parseToJsonElement(mockUserJson) }.getOrElse { JsonObject(emptyMap()) }
+        }
         val evalResult = engine.evaluate(
-            templateJson = templateJson,
-            dataJson = mockDataJson,
-            userJson = mockUserJson,
-            templateId = compiled.templateId,
-            templateHash = compiled.templateHash.takeIf { it.isNotEmpty() },
+            compiled = compiled,
+            context = DataContext(
+                data = parsedData,
+                user = parsedUser,
+                env = KweaveEnv(now = clock.nowEpochMillis()),
+            ),
         )
 
         val dump = when (evalResult) {

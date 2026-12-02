@@ -88,9 +88,14 @@ internal fun Attr.applyMargin(theme: KweaveTheme, marginToken: String?, gapV: Fl
     }
 }
 
-internal fun TextAttr.applyTextStyle(style: KweaveTextStyle, theme: KweaveTheme, colorToken: String?) {
-    fontSize(style.fontSizeSp)
-    lineHeight(style.lineHeightSp)
+internal fun TextAttr.applyTextStyle(
+    style: KweaveTextStyle,
+    theme: KweaveTheme,
+    colorToken: String?,
+    fontScale: Float = 1.0f,
+) {
+    fontSize(style.fontSizeSp * fontScale)
+    lineHeight(style.lineHeightSp * fontScale)
     val hex = colorToken?.let { theme.resolveColor(it, style.colorHex) } ?: style.colorHex
     color(Color(hex))
     when {
@@ -101,8 +106,12 @@ internal fun TextAttr.applyTextStyle(style: KweaveTextStyle, theme: KweaveTheme,
     }
 }
 
-internal fun Event.bindInteractions(node: EvaluatedNode, ctx: KuiklyRenderContext) {
-    if (node.action != null || node.track != null) {
+internal fun Event.bindInteractions(
+    node: EvaluatedNode,
+    ctx: KuiklyRenderContext,
+    allowClick: Boolean = true,
+) {
+    if (allowClick && node.action != null) {
         click { ctx.handleClick(node) }
     }
     if (node.track != null && ctx.core.exposureTracker != null) {

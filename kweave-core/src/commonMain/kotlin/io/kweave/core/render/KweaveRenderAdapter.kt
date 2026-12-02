@@ -10,6 +10,28 @@ import io.kweave.core.registry.KweaveTrackHandler
 import io.kweave.core.theme.KweaveTheme
 
 /**
+ * Stateful anti-double-tap debouncer that can be shared across [KweaveRenderContext] instances
+ * so card data/theme refreshes do not reset active debounce windows.
+ */
+public class KweaveClickDebouncer {
+    private val lastClickByKey = HashMap<String, Long>()
+
+    public fun shouldAllow(key: String, nowEpochMillis: Long, debounceMs: Long): Boolean {
+        if (debounceMs <= 0L) return true
+        val last = lastClickByKey[key]
+        if (last != null && nowEpochMillis - last < debounceMs) {
+            return false
+        }
+        lastClickByKey[key] = nowEpochMillis
+        return true
+    }
+
+    public fun clear() {
+        lastClickByKey.clear()
+    }
+}
+
+/**
  * Runtime render context passed to UI-framework adapters (such as Kuikly) and semantic component renderers.
  * Centralizes theme resolution, click tracking + action dispatch, and exposure reporting.
  */
@@ -20,9 +42,8 @@ public class KweaveRenderContext(
     public val trackHandler: KweaveTrackHandler? = null,
     public val exposureTracker: ExposureTracker? = null,
     public val clickDebounceMs: Long = 0L,
+    private val clickDebouncer: KweaveClickDebouncer = KweaveClickDebouncer(),
 ) {
-    private val lastClickByKey = HashMap<String, Long>()
-
     /**
      * Unified click entry point for any interactive node:
      * applies optional per-node anti-double-tap debounce ([clickDebounceMs]),
@@ -31,11 +52,9 @@ public class KweaveRenderContext(
     public fun handleClick(node: EvaluatedNode) {
         if (clickDebounceMs > 0L) {
             val now = engine.clock.nowEpochMillis()
-            val last = lastClickByKey[node.key]
-            if (last != null && now - last < clickDebounceMs) {
+            if (!clickDebouncer.shouldAllow(node.key, now, clickDebounceMs)) {
                 return
             }
-            lastClickByKey[node.key] = now
         }
         if (trackHandler != null) {
             node.track?.let { track ->

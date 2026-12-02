@@ -93,12 +93,31 @@ public class KweaveCompiler(
         }
 
         var nodeCounter = 0
+        val activeRefs = LinkedHashSet<String>()
 
         fun compileNode(node: KweaveNode, depth: Int): CompiledNode {
             if (depth > quotas.maxTreeDepth) {
                 telemetry.onQuotaExceeded(parsed.templateId, "maxTreeDepth", depth, quotas.maxTreeDepth)
                 throw QuotaExceededException("Tree depth exceeds limit (${quotas.maxTreeDepth})")
             }
+
+            // Purely declarative static fragment expansion (`type = "ref"`, `name = "<defKey>"`)
+            if (node is SemanticNode && node.type == "ref") {
+                val refName = (node.props["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val target = if (!refName.isNullOrBlank()) parsed.defs[refName] else null
+                if (target != null && refName != null) {
+                    if (!activeRefs.add(refName)) {
+                        telemetry.onExpressionError(parsed.templateId, "ref:$refName", "Cyclic static fragment reference detected")
+                        throw QuotaExceededException("Cyclic static fragment reference: $refName")
+                    }
+                    return try {
+                        compileNode(target, depth)
+                    } finally {
+                        activeRefs.remove(refName)
+                    }
+                }
+            }
+
             nodeCounter++
             if (nodeCounter > quotas.maxNodeCount) {
                 telemetry.onQuotaExceeded(parsed.templateId, "maxNodeCount", nodeCounter, quotas.maxNodeCount)
@@ -174,7 +193,7 @@ public class KweaveCompiler(
                 is SpacerNode -> Unit
                 is SemanticNode -> {
                     semanticProps = node.props.mapValues { (_, v) ->
-                        compileJsonValue(parsed.templateId, v)
+                        compileJsonValue(parsed.templateId, v, depth + 1)
                     }
                     if (node.slots.isNotEmpty()) {
                         compiledSlots = node.slots.mapValues { (_, slotNode) ->
@@ -259,23 +278,29 @@ public class KweaveCompiler(
         url = spec.url?.let { safeCompileTemplateString(templateId, it) },
         fallbackUrl = spec.fallbackUrl?.let { safeCompileTemplateString(templateId, it) },
         name = spec.name,
-        params = spec.params.mapValues { (_, v) -> compileJsonValue(templateId, v) },
+        params = spec.params.mapValues { (_, v) -> compileJsonValue(templateId, v, 1) },
     )
 
     private fun compileTrack(templateId: String, spec: TrackSpec): CompiledTrack = CompiledTrack(
         spm = safeCompileTemplateString(templateId, spec.spm),
         eventId = spec.eventId?.let { safeCompileTemplateString(templateId, it) },
-        params = spec.params.mapValues { (_, v) -> compileJsonValue(templateId, v) },
+        params = spec.params.mapValues { (_, v) -> compileJsonValue(templateId, v, 1) },
     )
 
-    private fun compileJsonValue(templateId: String, element: JsonElement): CompiledJsonValue = when (element) {
-        is JsonPrimitive -> if (element.isString) {
-            CompiledJsonValue.Text(safeCompileTemplateString(templateId, element.content))
-        } else {
-            CompiledJsonValue.Literal(element)
+    private fun compileJsonValue(templateId: String, element: JsonElement, depth: Int): CompiledJsonValue {
+        if (depth > quotas.maxTreeDepth) {
+            telemetry.onQuotaExceeded(templateId, "maxTreeDepth", depth, quotas.maxTreeDepth)
+            throw QuotaExceededException("JSON value nesting depth exceeds limit (${quotas.maxTreeDepth})")
         }
-        is JsonObject -> CompiledJsonValue.Obj(element.mapValues { (_, v) -> compileJsonValue(templateId, v) })
-        is JsonArray -> CompiledJsonValue.Arr(element.map { compileJsonValue(templateId, it) })
+        return when (element) {
+            is JsonPrimitive -> if (element.isString) {
+                CompiledJsonValue.Text(safeCompileTemplateString(templateId, element.content))
+            } else {
+                CompiledJsonValue.Literal(element)
+            }
+            is JsonObject -> CompiledJsonValue.Obj(element.mapValues { (_, v) -> compileJsonValue(templateId, v, depth + 1) })
+            is JsonArray -> CompiledJsonValue.Arr(element.map { compileJsonValue(templateId, it, depth + 1) })
+        }
     }
 
     private fun safeCompileTemplateString(templateId: String, raw: String): CompiledTemplateString =
@@ -314,8 +339,8 @@ public class KweaveCompiler(
          * Pure-Kotlin SemVer comparison (`major.minor.patch`, ignoring pre-release suffixes like `-SNAPSHOT`).
          */
         public fun isVersionAtLeast(current: String, required: String): Boolean {
-            val cur = parseSemVer(current) ?: return true
-            val req = parseSemVer(required) ?: return true
+            val req = parseSemVer(required) ?: return false
+            val cur = parseSemVer(current) ?: return false
             for (i in 0..2) {
                 if (cur[i] != req[i]) return cur[i] > req[i]
             }

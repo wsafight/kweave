@@ -24,12 +24,12 @@ public class BannerComponentRenderer : KuiklySemanticRenderer {
         node: EvaluatedNode.Semantic,
         ctx: KuiklyRenderContext,
     ) {
-        val imageUrl = node.props["imageUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val imageUrl = node.props.stringProp("imageUrl").orEmpty()
         if (!ctx.core.engine.securityPolicy.isImageUrlAllowed(imageUrl)) return
 
-        val title = node.props["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val badgeText = node.props["badgeText"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val aspectRatio = (node.props["aspectRatio"]?.jsonPrimitive?.floatOrNull ?: 2.5f).coerceAtLeast(0.5f)
+        val title = node.props.stringProp("title").orEmpty()
+        val badgeText = node.props.stringProp("badgeText").orEmpty()
+        val aspectRatio = (node.props.floatProp("aspectRatio") ?: 2.5f).coerceAtLeast(0.5f)
         val radius = ctx.theme.resolveRadius("radius.card", 12f)
 
         View {
@@ -38,7 +38,7 @@ public class BannerComponentRenderer : KuiklySemanticRenderer {
                 borderRadius(radius)
             }
             event {
-                if (node.action != null || node.track != null) {
+                if (node.action != null) {
                     click { ctx.handleClick(node) }
                 }
                 if (node.track != null && ctx.core.exposureTracker != null) {

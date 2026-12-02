@@ -54,7 +54,7 @@ public class TemplateStringParser(
             if (openIdx > cursor) {
                 segments.add(TemplateSegment.Literal(raw.substring(cursor, openIdx)))
             }
-            val closeIdx = raw.indexOf("}}", openIdx + 2)
+            val closeIdx = findClosingBraces(raw, openIdx + 2)
             if (closeIdx == -1) {
                 // Unclosed braces: degrade gracefully to literal text
                 segments.add(TemplateSegment.Literal(raw.substring(openIdx)))
@@ -102,6 +102,7 @@ public class TemplateStringParser(
             throw ExpressionCompileException("Unclosed pipe argument list: $rawPipe")
         }
         val name = rawPipe.substring(0, parenIdx).trim()
+        if (name.isEmpty()) throw ExpressionCompileException("Empty pipe name")
         val argsBody = rawPipe.substring(parenIdx + 1, rawPipe.length - 1).trim()
         val args = if (argsBody.isEmpty()) {
             emptyList()
@@ -111,9 +112,46 @@ public class TemplateStringParser(
         return PipeCall(name = name, args = args)
     }
 
+    private fun findClosingBraces(input: String, startIndex: Int): Int {
+        var inQuote: Char? = null
+        var i = startIndex
+        val n = input.length
+        while (i < n) {
+            val c = input[i]
+            if (inQuote != null) {
+                if (c == '\\' && i + 1 < n) {
+                    i += 2
+                    continue
+                }
+                if (c == inQuote) inQuote = null
+            } else {
+                if (c == '\'' || c == '"') {
+                    inQuote = c
+                } else if (c == '}' && i + 1 < n && input[i + 1] == '}') {
+                    return i
+                }
+            }
+            i++
+        }
+        return -1
+    }
+
     private fun unquote(raw: String): String {
         if (raw.length >= 2 && ((raw.startsWith('\'') && raw.endsWith('\'')) || (raw.startsWith('"') && raw.endsWith('"')))) {
-            return raw.substring(1, raw.length - 1)
+            val inner = raw.substring(1, raw.length - 1)
+            if ('\\' !in inner) return inner
+            val sb = StringBuilder(inner.length)
+            var i = 0
+            while (i < inner.length) {
+                if (inner[i] == '\\' && i + 1 < inner.length) {
+                    sb.append(inner[i + 1])
+                    i += 2
+                } else {
+                    sb.append(inner[i])
+                    i++
+                }
+            }
+            return sb.toString()
         }
         return raw
     }
