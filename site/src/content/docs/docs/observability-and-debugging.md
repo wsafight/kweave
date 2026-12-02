@@ -79,10 +79,25 @@ column [key=root]
 
 ## 三、信息流（Feed）性能优化清单
 
-在高频滚动的信息流中嵌入 Kweave 卡片时，遵循以下 5 条实践可稳定保持 60/120fps 流畅度：
+在高频滚动的信息流中嵌入 Kweave 卡片时，遵循以下实践可稳定保持 60/120fps 流畅度：
 
 1. **复用全局单例 `KweaveEngine`**：切勿在列表 Item 内部反复创建引擎实例，否则 LRU `TemplateCache` 将无法命中。
 2. **合理配置 `cacheCapacity`**：默认可设为 `64`；若业务运营位模板种类较多，可结合 `onCacheLookup` 命中率调优至 `128`。
 3. **坚持模板与数据分离**：模板 JSON 通过 CDN/本地持久化缓存并携带稳定 `templateHash`；业务接口仅下发动态 `dataJson`，避免重复编译。
-4. **局部高频状态绝不重绘整树**：倒计时、轮播指示器、展开收起等局部动态 UI，统一收敛到语义组件内部（参考内置 `countdown` 与 `collapsible` 实现）。
-5. **所有图片声明固定尺寸或 `aspectRatio`**：提前锁定卡片高度，杜绝信息流滑动过程中的布局回流与跳动。
+4. **滑动前预求值（`KweaveFeedPreEvaluator`）**：在卡片进入视口**之前**于后台完成求值，主线程挂载时零编译零求值：
+
+   ```kotlin
+   val preEvaluator = KweaveFeedPreEvaluator(engine, maxCapacity = 32)
+
+   // 列表数据到达后，在后台线程预求值接下来的 N 张卡片
+   preEvaluator.preEvaluate(
+       upcomingCards.map { FeedCardRequest(it.key, it.templateJson, it.dataJson) }
+   )
+
+   // 卡片即将进入视口时直接取出不可变求值树（consume 一次性取出即失效）
+   val result = preEvaluator.consume(cardKey)
+   ```
+
+   同样地，模板 JSON 本身可用 `KweaveTemplateStore.prefetch(keys)` 提前拉取，两级预热叠加后主线程几乎只剩挂载成本。
+5. **局部高频状态绝不重绘整树**：倒计时、轮播指示器、展开收起等局部动态 UI，统一收敛到语义组件内部（参考内置 `countdown` 与 `collapsible` 实现）。
+6. **所有图片声明固定尺寸或 `aspectRatio`**：提前锁定卡片高度，杜绝信息流滑动过程中的布局回流与跳动。

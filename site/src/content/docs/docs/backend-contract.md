@@ -101,6 +101,43 @@ Kweave 推荐将**布局模板（`template`）**与**业务数据（`data`）**�
 
 导出路径：`kweave-components/build/kweave/kweave.schema.json`。可直接接入运营配置平台与后端 CI 流水线。
 
+### CI 兼容性检查（防 Breaking Change）
+
+Schema 演进只允许**新增**节点类型、字段与 Token；删除或改名会导致老版本客户端解析失败。`checkKweaveSchemaCompatibility` 任务将当前导出的 schema 与线上基线（`site/public/schema/v1/kweave.schema.json`）比对，发现破坏性变更即以非零退出码失败：
+
+```bash
+./gradlew :kweave-components:checkKweaveSchemaCompatibility
+```
+
+建议将其纳入引擎仓库的 CI 流水线；运营平台侧则可直接引用固定 URL 的 `kweave.schema.json` 获得 IDE `$schema` 自动补全。
+
+### 弱网与冷启动：客户端多级模板分发
+
+服务端按 `templateId` + `templateHash` 下发引用后，端侧 `KweaveTemplateStore`（`kweave-core` 内置，零网络/存储库依赖）以四级管线解析模板：**内存 LRU → 磁盘缓存 → 远端拉取 → 内置兜底**。宿主按需注入 SPI 实现：
+
+```kotlin
+val store = KweaveTemplateStore(
+    engine = kweaveEngine,
+    diskCache = myDiskCache,           // KweaveTemplateDiskCache SPI：持久化原始模板 JSON
+    fetcher = myCdnFetcher,            // 同步 KweaveTemplateFetcher SPI
+    asyncFetcher = myAsyncFetcher,     // 可选：回调式异步拉取
+    bundledTemplates = mapOf("home_promo_card" to bundledJson), // App 打包内置兜底
+)
+
+when (val res = store.resolve(templateId, templateHash)) {
+    is TemplateResolveResult.Hit -> renderCard(res.template)  // res.source 标识命中层级
+    is TemplateResolveResult.Miss -> showFallback()           // 四级全部失败才走到这里
+}
+```
+
+- 信息流滑动前可调用 `store.prefetch(keys)` 批量预热；
+- 拉取到的新版本模板自动写入磁盘缓存，下次冷启动零网络可用；
+- 远端模板编译失败会自动降级到内置兜底，杜绝弱网白屏。
+
+### 服务端模板生产方式
+
+手写裸 JSON 易错且无法获得类型检查，推荐使用 [`kweave-dsl-builder`](../dsl-builder/) 以强类型 Kotlin DSL 生产模板，并在构建期联动 `KweaveTemplateValidator` 校验。
+
 ### 发布前 Dry-run 校验
 
 在配置上线前，使用真实模板与 Mock 数据执行端侧同源编译器与求值器校验，提前拦截语法错误、配额超限与白名单违规：

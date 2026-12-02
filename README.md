@@ -35,10 +35,12 @@ flowchart LR
 
 | 模块 | 定位 | 是否必选 | 说明 |
 |---|---|---|---|
-| **`kweave-core`** | Foundation 核心引擎 | **必选** | 100% `commonMain`、零 `expect/actual`，包含 Compiler、LRU Cache、Evaluator、CardController、安全策略、Schema 导出与可选 `ExposureTracker` |
+| **`kweave-core`** | Foundation 核心引擎 | **必选** | 100% `commonMain`、零 `expect/actual`，包含 Compiler、LRU Cache、Evaluator、CardController、安全策略、Schema 导出、可选 `ExposureTracker` 与 `KweaveTemplateStore` 多级模板分发 |
 | **`kweave-kuikly-core`** | Kuikly 原生 DSL 适配层 | 按需 | 对接 `com.tencent.kuikly-open:core`，内置 14 个基础积木渲染与 `KweaveCard` 组件 |
 | **`kweave-kuikly-compose`** | Kuikly Compose 适配层 | 按需 | 对接 `com.tencent.kuikly-open:compose`，提供 `@Composable KweaveComposeCard` |
-| **`kweave-components`** | 参考语义组件 + CLI 工具 | 可选 | 提供 `coupon` / `countdown` / `banner` / `collapsible` / `skeleton` 参考实现，`exportKweaveSchema` 与 `validateKweaveTemplate` 任务 |
+| **`kweave-components`** | 参考语义组件 + CLI 工具 | 可选 | 提供 `coupon` / `countdown` / `banner` / `collapsible` / `skeleton` 参考实现，`exportKweaveSchema` / `checkKweaveSchemaCompatibility` / `validateKweaveTemplate` 任务 |
+| **`kweave-dsl-builder`** | 服务端强类型模板 DSL | 可选 | 类型安全的 Kotlin DSL 替代手写裸 JSON，内置 Design Token 常量，构建期即可联动 `KweaveTemplateValidator` 校验 |
+| **`kweave-sample`** | 最小可运行示例 | 参考 | 演示信息流混排、多级模板缓存降级、埋点曝光与自定义组件覆盖的端到端用法 |
 
 ---
 
@@ -103,6 +105,53 @@ val appButtonOverride = object : KuiklyNodeOverrideRenderer {
         val btn = node as EvaluatedNode.Button
         // 渲染你自己的 AppButton
     }
+}
+```
+
+---
+
+## 服务端模板生产：强类型 DSL Builder
+
+服务端/配置平台可使用 `kweave-dsl-builder` 以类型安全的 Kotlin DSL 生产模板，告别手写裸 JSON，并在构建期联动 `KweaveTemplateValidator` 提前拦截错误：
+
+```kotlin
+val templateJson = kweaveTemplate(templateId = "home_promo_card", templateHash = "v1") {
+    column(padding = KweaveTokens.Space.MD, bg = KweaveTokens.Color.SURFACE_CARD) {
+        row(justify = "spaceBetween") {
+            text(text = "{{data.title ?? '限时特惠'}}", textStyle = KweaveTokens.TextStyle.TITLE)
+            badge(text = "{{data.sold | numberCompact}} 已购", tone = KweaveTokens.Color.BRAND_PRIMARY)
+        }
+        scrollRow(gap = KweaveTokens.Space.SM) {
+            repeat(`for` = "{{data.coupons}}", key = "{{item.id}}", maxCount = 6) {
+                root {
+                    semantic("coupon", action = dispatchAction("claim_coupon") { put("id", "{{item.id}}") }) {
+                        put("amount", "{{item.amountFen | fenToYuan}}")
+                        put("claimed", "{{item.claimed}}")
+                    }
+                }
+            }
+        }
+    }
+}.toJsonString()
+```
+
+## 弱网与冷启动韧性：多级模板分发（`KweaveTemplateStore`）
+
+`kweave-core` 内置纯 KMP 的四级模板分发管线 **`内存 LRU → 磁盘缓存 → 远端拉取 → 内置兜底`**，不绑定任何网络/存储库，由宿主注入 SPI 实现：
+
+```kotlin
+val store = KweaveTemplateStore(
+    engine = kweaveEngine,
+    diskCache = myDiskCache,          // KweaveTemplateDiskCache SPI
+    fetcher = myCdnFetcher,           // 同步 KweaveTemplateFetcher SPI
+    asyncFetcher = myAsyncFetcher,    // 可选异步拉取
+    bundledTemplates = mapOf("home_promo_card" to bundledJson), // 打包内置兜底
+)
+
+// 同步解析；异步场景用 resolveAsync，列表滑动前用 prefetch 预热
+when (val res = store.resolve(templateId, templateHash)) {
+    is TemplateResolveResult.Hit -> renderCard(res.template)
+    is TemplateResolveResult.Miss -> showFallback()
 }
 ```
 
@@ -200,14 +249,24 @@ Kweave 推荐将**布局模板（`template`）**与**业务数据（`data`）**�
 ## 本地构建、测试、Schema 导出与 Dry-run 校验
 
 ```bash
-# 运行全部单元测试并编译所有 JVM 目标
+# 运行全部 JVM 单元测试（400+ 用例）
 ./gradlew jvmTest
+
+# 运行 iOS 模拟器测试（需本机存在 iOS 模拟器设备：
+# xcrun simctl create "iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-4）
+./gradlew iosSimulatorArm64Test
 
 # 导出 Single-Source-of-Truth JSON Schema -> kweave-components/build/kweave/kweave.schema.json
 ./gradlew :kweave-components:exportKweaveSchema
 
+# CI 兼容性检查：比对线上基线 schema，拦截删除/改名等 Breaking Change
+./gradlew :kweave-components:checkKweaveSchemaCompatibility
+
 # 发布前 Dry-run 校验（检查语法、配额、安全白名单与求值树）
 ./gradlew :kweave-components:validateKweaveTemplate -Ptemplate=path/to/template.json -Pdata=path/to/mock_data.json
+
+# 运行端到端示例工程（信息流混排 + 多级缓存降级演示）
+./gradlew :kweave-sample:runSample
 ```
 
 ---
@@ -219,7 +278,8 @@ Kweave 推荐将**布局模板（`template`）**与**业务数据（`data`）**�
 | 文档 | 核心内容 |
 |---|---|
 | [快速上手](./site/src/content/docs/docs/getting-started.md) | 3 分钟依赖引入、引擎初始化、Kuikly DSL / Compose 嵌入与 CLI 校验 |
-| [后端 JSON 契约与校验](./site/src/content/docs/docs/backend-contract.md) | 模板与数据分离下发规范、4 条后端接入约定与 JSON Schema CI 校验 |
+| [后端 JSON 契约与校验](./site/src/content/docs/docs/backend-contract.md) | 模板与数据分离下发规范、4 条后端接入约定、Schema CI 兼容检查与多级模板分发 |
+| [服务端 DSL Builder](./site/src/content/docs/docs/dsl-builder.md) | 类型安全的 Kotlin 模板 DSL、Design Token 常量与构建期校验 |
 | [内置语义组件与 Pure Pipes](./site/src/content/docs/docs/builtin-components.md) | 5 个参考业务组件 Props 清单与 4 个白名单纯函数格式化管道 |
 | [主题定制与 Design Token](./site/src/content/docs/docs/theming-and-tokens.md) | Light / Dark 默认 Token 表、自定义品牌主题与未知 Token 容错 |
 | [自定义组件与 UI 覆盖](./site/src/content/docs/docs/custom-ui.md) | 业务语义组件注册、基础积木覆盖、局部自刷新与埋点曝光接入 |

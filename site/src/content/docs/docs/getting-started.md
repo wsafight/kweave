@@ -9,10 +9,11 @@ description: 3 分钟完成 Kweave 依赖引入、引擎初始化、在 Kuikly �
 
 | 模块 | 定位 | 是否必选 | 说明 |
 |---|---|---|---|
-| `kweave-core` | Foundation 核心引擎 | **必选** | 100% `commonMain`、零 `expect/actual`，包含 Compiler、LRU Cache、Evaluator、CardController、安全策略、Schema 导出与可选 `ExposureTracker` |
+| `kweave-core` | Foundation 核心引擎 | **必选** | 100% `commonMain`、零 `expect/actual`，包含 Compiler、LRU Cache、Evaluator、CardController、安全策略、Schema 导出、可选 `ExposureTracker` 与 `KweaveTemplateStore` 多级模板分发 |
 | `kweave-kuikly-core` | Kuikly 原生 DSL 适配层 | 按需 | 对接 `com.tencent.kuikly-open:core`，内置 14 个基础积木渲染与 `KweaveCard` 组件 |
 | `kweave-kuikly-compose` | Kuikly Compose 适配层 | 按需 | 对接 `com.tencent.kuikly-open:compose`，提供 `@Composable KweaveComposeCard` |
-| `kweave-components` | 参考语义组件 + CLI 工具 | 可选 | 提供 `coupon` / `countdown` / `banner` / `collapsible` / `skeleton` 参考实现，`exportKweaveSchema` 与 `validateKweaveTemplate` 任务 |
+| `kweave-components` | 参考语义组件 + CLI 工具 | 可选 | 提供 `coupon` / `countdown` / `banner` / `collapsible` / `skeleton` 参考实现，`exportKweaveSchema` / `checkKweaveSchemaCompatibility` / `validateKweaveTemplate` 任务 |
+| `kweave-dsl-builder` | 服务端强类型模板 DSL | 可选 | 类型安全的 Kotlin DSL 替代手写裸 JSON，内置 Design Token 常量，构建期即可联动 `KweaveTemplateValidator` 校验 |
 
 ## 依赖配置
 
@@ -30,6 +31,8 @@ commonMain.dependencies {
     implementation("io.github.kweave:kweave-components:0.1.0-SNAPSHOT")
 }
 ```
+
+服务端 / 配置平台如需以类型安全方式生产模板，可额外引入 `kweave-dsl-builder`（详见[服务端 DSL Builder](../dsl-builder/)）。
 
 ## 第一步：初始化全局引擎
 
@@ -85,21 +88,31 @@ KweaveComposeCard(
 在项目根目录可使用内置 Gradle 任务完成全量单测、JSON Schema 导出与发布前 Dry-run 校验：
 
 ```bash
-# 运行全部单元测试并编译所有 JVM 目标
+# 运行全部 JVM 单元测试（400+ 用例）
 ./gradlew jvmTest
+
+# 运行 iOS 模拟器测试（需本机存在 iOS 模拟器设备）
+./gradlew iosSimulatorArm64Test
 
 # 导出 Single-Source-of-Truth JSON Schema -> kweave-components/build/kweave/kweave.schema.json
 ./gradlew :kweave-components:exportKweaveSchema
+
+# CI 兼容性检查：比对线上基线 schema，拦截删除/改名等 Breaking Change
+./gradlew :kweave-components:checkKweaveSchemaCompatibility
 
 # 发布前 Dry-run 校验（检查语法、配额、安全白名单与求值树）
 ./gradlew :kweave-components:validateKweaveTemplate \
   -Ptemplate=path/to/template.json \
   -Pdata=path/to/mock_data.json
+
+# 运行端到端示例工程（信息流混排 + 多级缓存降级演示）
+./gradlew :kweave-sample:runSample
 ```
 
 ## 下一步
 
 - 了解服务端模板与数据如何分离下发：[后端 JSON 契约与校验](../backend-contract/)
+- 用类型安全 Kotlin DSL 生产模板：[服务端 DSL Builder](../dsl-builder/)
 - 查阅内置 5 个语义组件与 Pure Pipes：[内置语义组件与 Pure Pipes](../builtin-components/)
 - 定制品牌色与深浅色主题 Token：[主题定制与 Design Token](../theming-and-tokens/)
 - 注册自己的业务语义组件或替换默认基础积木：[自定义组件与 UI 覆盖](../custom-ui/)
