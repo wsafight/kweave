@@ -146,6 +146,8 @@ public class KweaveEngine private constructor(
         val result = compiler.compile(templateJson)
         if (result is CompileResult.Success) {
             templateCache.put(lookupKey, result.template)
+        } else if (result is CompileResult.Failure && result.templateId == null && templateId != null) {
+            return CompileResult.Failure(templateId, result.reason)
         }
         return result
     }

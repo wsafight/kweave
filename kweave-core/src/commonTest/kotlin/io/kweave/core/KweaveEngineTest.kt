@@ -29,12 +29,12 @@ class KweaveEngineTest {
             cacheEvents.add(hit)
         }
 
-        override fun onUnknownNode(templateId: String, nodeType: String, hasFallback: Boolean) {
-            unknownNodes.add(nodeType to hasFallback)
+        override fun onUnknownNode(templateId: String, nodeType: String, usedFallback: Boolean) {
+            unknownNodes.add(nodeType to usedFallback)
         }
 
-        override fun onSecurityBlocked(templateId: String, field: String, value: String) {
-            securityBlocks.add(field to value)
+        override fun onSecurityBlocked(templateId: String, category: String, target: String) {
+            securityBlocks.add(category to target)
         }
 
         override fun onQuotaExceeded(templateId: String?, quotaName: String, actual: Int, limit: Int) {
