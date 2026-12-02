@@ -8,6 +8,7 @@ import io.kweave.core.compiler.CompiledTemplate
 import io.kweave.core.compiler.CompiledTemplateString
 import io.kweave.core.compiler.CompiledTrack
 import io.kweave.core.compiler.CompiledVisible
+import io.kweave.core.compiler.StaticEvalMemo
 import io.kweave.core.compiler.TemplateSegment
 import io.kweave.core.contract.ActionSpec
 import io.kweave.core.contract.BadgeNode
@@ -304,7 +305,8 @@ public class KweaveEvaluator(
                 EvaluatedNode.Semantic(
                     key = keyPath,
                     type = raw.type,
-                    props = evalJsonMap(node.compiledSemanticProps, ctx),
+                    // Pre-built immutable instance for fully static props: zero allocation per evaluation.
+                    props = node.staticSemanticPropsJson ?: evalJsonMap(node.compiledSemanticProps, ctx),
                     slots = evaluatedSlots,
                     action = evaluatedAction,
                     track = evaluatedTrack,
@@ -336,12 +338,22 @@ public class KweaveEvaluator(
             val source = ctx.resolve(repeat.sourcePath)
             if (source is JsonArray) {
                 val limit = minOf(source.size, repeat.maxCount, quotas.maxRepeatCount)
-                val seenKeys = HashSet<String>(limit)
+                val keyTpl = repeat.keyTemplate
+                // Static key templates cannot disambiguate items at all: positional keys are
+                // inherently unique, so the dedup HashSet is pure allocation waste.
+                val staticKey = if (keyTpl.isStatic) evalTemplateString(keyTpl, ctx) else null
+                val seenKeys = if (staticKey == null) HashSet<String>(limit) else null
                 for (i in 0 until limit) {
                     val itemCtx = ctx.withLocal(repeat.itemAlias, source[i], i)
-                    val rawKey = evalTemplateString(repeat.keyTemplate, itemCtx)
-                    val baseKey = if (rawKey.isNotBlank()) "$keyPath[$rawKey]" else "$keyPath#$i"
-                    val stableKey = if (seenKeys.add(baseKey)) baseKey else "$baseKey#$i"
+                    val stableKey: String
+                    if (staticKey != null) {
+                        val base = if (staticKey.isNotBlank()) "$keyPath[$staticKey]" else keyPath
+                        stableKey = "$base#$i"
+                    } else {
+                        val rawKey = evalTemplateString(keyTpl, itemCtx)
+                        val baseKey = if (rawKey.isNotBlank()) "$keyPath[$rawKey]" else "$keyPath#$i"
+                        stableKey = if (seenKeys!!.add(baseKey)) baseKey else "$baseKey#$i"
+                    }
                     evalNode(templateId, itemTpl, itemCtx, stableKey, emitted)?.let { out.add(it) }
                 }
             }
@@ -367,6 +379,31 @@ public class KweaveEvaluator(
     )
 
     private fun evalAction(templateId: String, action: CompiledAction, ctx: DataContext): EvaluatedAction? {
+        // Fully static actions are a pure function of the compiled artifact and this evaluator's
+        // security policy: memoize the successful result on the compiled action itself.
+        val static = isStaticAction(action)
+        if (static) {
+            val memo = action.staticEvalMemo
+            if (memo != null && memo.policy === securityPolicy) {
+                @Suppress("UNCHECKED_CAST")
+                return memo.result as EvaluatedAction?
+            }
+        }
+        val evaluated = evalActionUncached(templateId, action, ctx)
+        if (static && evaluated != null) {
+            action.staticEvalMemo = StaticEvalMemo(securityPolicy, evaluated)
+        }
+        return evaluated
+    }
+
+    private fun isStaticAction(action: CompiledAction): Boolean {
+        val urlStatic = action.url?.isStatic != false
+        val fallbackStatic = action.fallbackUrl?.isStatic != false
+        val paramsStatic = action.params.values.all { it is CompiledJsonValue.Literal }
+        return urlStatic && fallbackStatic && paramsStatic
+    }
+
+    private fun evalActionUncached(templateId: String, action: CompiledAction, ctx: DataContext): EvaluatedAction? {
         return when (action.type) {
             ActionSpec.TYPE_NAVIGATE -> {
                 val url = action.url?.let { evalTemplateString(it, ctx) } ?: return null
@@ -396,11 +433,28 @@ public class KweaveEvaluator(
         }
     }
 
-    private fun evalTrack(track: CompiledTrack, ctx: DataContext): EvaluatedTrack = EvaluatedTrack(
-        spm = evalTemplateString(track.spm, ctx),
-        eventId = track.eventId?.let { evalTemplateString(it, ctx) },
-        params = evalJsonMap(track.params, ctx),
-    )
+    private fun evalTrack(track: CompiledTrack, ctx: DataContext): EvaluatedTrack {
+        // Policy-independent: memoized with a null policy key.
+        val static = track.spm.isStatic &&
+            (track.eventId?.isStatic != false) &&
+            track.params.values.all { it is CompiledJsonValue.Literal }
+        if (static) {
+            val memo = track.staticEvalMemo
+            if (memo != null) {
+                @Suppress("UNCHECKED_CAST")
+                return memo.result as EvaluatedTrack
+            }
+        }
+        val evaluated = EvaluatedTrack(
+            spm = evalTemplateString(track.spm, ctx),
+            eventId = track.eventId?.let { evalTemplateString(it, ctx) },
+            params = evalJsonMap(track.params, ctx),
+        )
+        if (static) {
+            track.staticEvalMemo = StaticEvalMemo(null, evaluated)
+        }
+        return evaluated
+    }
 
     private fun evalJsonMap(entries: Map<String, CompiledJsonValue>, ctx: DataContext): JsonObject {
         if (entries.isEmpty()) return EMPTY_JSON_OBJECT

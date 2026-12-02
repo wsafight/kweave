@@ -137,6 +137,7 @@ public class KweaveCompiler(
             var compiledItemTemplate: CompiledNode? = null
             var compiledChildren: List<CompiledNode> = emptyList()
             var compiledEnabled: CompiledVisible = CompiledVisible.AlwaysTrue
+            var staticSemanticProps: JsonObject? = null
 
             fun compileStr(key: String, raw: String?) {
                 if (raw != null) {
@@ -195,6 +196,7 @@ public class KweaveCompiler(
                     semanticProps = node.props.mapValues { (_, v) ->
                         compileJsonValue(parsed.templateId, v, depth + 1)
                     }
+                    staticSemanticProps = prebuildStaticJsonObject(semanticProps)
                     if (node.slots.isNotEmpty()) {
                         compiledSlots = node.slots.mapValues { (_, slotNode) ->
                             compileNode(slotNode, depth + 1)
@@ -217,6 +219,7 @@ public class KweaveCompiler(
                 compiledSemanticProps = semanticProps,
                 compiledSlots = compiledSlots,
                 compiledEnabled = compiledEnabled,
+                staticSemanticPropsJson = staticSemanticProps,
             )
         }
 
@@ -287,6 +290,10 @@ public class KweaveCompiler(
         params = spec.params.mapValues { (_, v) -> compileJsonValue(templateId, v, 1) },
     )
 
+    /**
+     * Compiles a JSON subtree, collapsing fully static branches into a single [CompiledJsonValue.Literal]
+     * so the hot path can reuse one immutable [JsonElement] instance instead of rebuilding it per evaluation.
+     */
     private fun compileJsonValue(templateId: String, element: JsonElement, depth: Int): CompiledJsonValue {
         if (depth > quotas.maxTreeDepth) {
             telemetry.onQuotaExceeded(templateId, "maxTreeDepth", depth, quotas.maxTreeDepth)
@@ -294,13 +301,50 @@ public class KweaveCompiler(
         }
         return when (element) {
             is JsonPrimitive -> if (element.isString) {
-                CompiledJsonValue.Text(safeCompileTemplateString(templateId, element.content))
+                val compiled = safeCompileTemplateString(templateId, element.content)
+                if (compiled.isStatic) {
+                    CompiledJsonValue.Literal(JsonPrimitive(compiled.raw))
+                } else {
+                    CompiledJsonValue.Text(compiled)
+                }
             } else {
                 CompiledJsonValue.Literal(element)
             }
-            is JsonObject -> CompiledJsonValue.Obj(element.mapValues { (_, v) -> compileJsonValue(templateId, v, depth + 1) })
-            is JsonArray -> CompiledJsonValue.Arr(element.map { compileJsonValue(templateId, it, depth + 1) })
+            is JsonObject -> {
+                val entries = element.mapValues { (_, v) -> compileJsonValue(templateId, v, depth + 1) }
+                collapseStatic(entries)?.let { return it }
+                CompiledJsonValue.Obj(entries)
+            }
+            is JsonArray -> {
+                val items = element.map { compileJsonValue(templateId, it, depth + 1) }
+                if (items.all { it is CompiledJsonValue.Literal }) {
+                    return CompiledJsonValue.Literal(JsonArray(items.map { (it as CompiledJsonValue.Literal).element }))
+                }
+                CompiledJsonValue.Arr(items)
+            }
         }
+    }
+
+    private fun collapseStatic(entries: Map<String, CompiledJsonValue>): CompiledJsonValue.Literal? {
+        if (entries.values.any { it !is CompiledJsonValue.Literal }) return null
+        val map = LinkedHashMap<String, JsonElement>(entries.size)
+        for ((k, v) in entries) {
+            map[k] = (v as CompiledJsonValue.Literal).element
+        }
+        return CompiledJsonValue.Literal(JsonObject(map))
+    }
+
+    /**
+     * Rebuilds a [JsonObject] from a fully literal compiled entry map; null when any entry is dynamic.
+     */
+    private fun prebuildStaticJsonObject(entries: Map<String, CompiledJsonValue>): JsonObject? {
+        if (entries.isEmpty()) return null
+        if (entries.values.any { it !is CompiledJsonValue.Literal }) return null
+        val map = LinkedHashMap<String, JsonElement>(entries.size)
+        for ((k, v) in entries) {
+            map[k] = (v as CompiledJsonValue.Literal).element
+        }
+        return JsonObject(map)
     }
 
     private fun safeCompileTemplateString(templateId: String, raw: String): CompiledTemplateString =

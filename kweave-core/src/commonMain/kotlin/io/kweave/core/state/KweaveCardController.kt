@@ -186,6 +186,7 @@ public class KweaveCardController(
         expectedGeneration: Long? = null,
     ): KweaveCardState = runSerialized {
         if (expectedGeneration != null && expectedGeneration != generation) return@runSerialized
+        if (data == currentData) return@runSerialized
         currentData = data
         reevaluateHotPath(nowEpochMillis)
     }
@@ -201,6 +202,10 @@ public class KweaveCardController(
                 emit(EvaluateResult.Degraded(lastTemplateId, "Invalid data JSON: ${ex.message}"))
                 return@runSerialized
             }
+        // High-frequency feed refreshes often re-deliver identical payloads: skip re-evaluation
+        // when the data is unchanged. An explicit nowEpochMillis signals a deliberate time refresh
+        // (e.g. countdown-style cards) and always forces re-evaluation.
+        if (parsedData == currentData && nowEpochMillis == null) return@runSerialized
         currentData = parsedData
         reevaluateHotPath(nowEpochMillis)
     }
@@ -351,9 +356,26 @@ public class KweaveCardController(
             viewport = currentViewport,
             darkMode = currentDarkMode,
         )
-        // Reference-stable snapshot: skip redundant notifications if nothing changed
+        // Reference-stable snapshot: skip redundant notifications if nothing changed.
+        // Fast path: differing content fingerprints prove the rendered trees differ,
+        // skipping the O(tree) structural equality comparison entirely.
+        val prevResult = state.result
+        val nextResult = next.result
+        if (prevResult is EvaluateResult.Rendered && nextResult is EvaluateResult.Rendered) {
+            val prevFp = prevResult.root.contentFingerprint
+            val nextFp = nextResult.root.contentFingerprint
+            if (prevFp != 0L && nextFp != 0L && prevFp != nextFp) {
+                state = next
+                notifyListeners(next)
+                return
+            }
+        }
         if (next == state) return
         state = next
+        notifyListeners(next)
+    }
+
+    private fun notifyListeners(next: KweaveCardState) {
         for (listener in listeners.toList()) {
             if (isDestroyed) break
             listener(next)

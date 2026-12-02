@@ -23,36 +23,20 @@ public class ExpressionEvaluator(
 ) {
     private class StepLimitExceeded : RuntimeException()
 
+    // Step budget kept as a mutable field instead of a closure-captured `var` so each
+    // evaluateBoolean call avoids the Ref-wrapper allocation. The engine is single-thread-confined,
+    // so plain field mutation is safe here.
+    private var steps: Int = 0
+
     public fun evaluateBoolean(
         templateId: String,
         rawExpression: String,
         ast: ExprNode,
         context: DataContext,
     ): Boolean {
-        var steps = 0
-
-        fun tick() {
-            steps++
-            if (steps > maxSteps) throw StepLimitExceeded()
-        }
-
-        fun evalValue(node: ExprNode): Any? {
-            tick()
-            return when (node) {
-                is ExprNode.BoolLiteral -> node.value
-                is ExprNode.NumberLiteral -> node.value
-                is ExprNode.StringLiteral -> node.value
-                ExprNode.NullLiteral -> null
-                is ExprNode.PathRef -> unwrapJson(context.resolve(node.path))
-                is ExprNode.Not -> !isTruthy(evalValue(node.operand))
-                is ExprNode.And -> isTruthy(evalValue(node.left)) && isTruthy(evalValue(node.right))
-                is ExprNode.Or -> isTruthy(evalValue(node.left)) || isTruthy(evalValue(node.right))
-                is ExprNode.Compare -> compare(evalValue(node.left), node.op, evalValue(node.right))
-            }
-        }
-
+        steps = 0
         return try {
-            isTruthy(evalValue(ast))
+            isTruthy(evalValue(ast, context))
         } catch (_: StepLimitExceeded) {
             telemetry.onQuotaExceeded(templateId, "maxExpressionEvalSteps", steps, maxSteps)
             telemetry.onExpressionError(templateId, rawExpression, "Evaluation exceeded maxSteps ($maxSteps)")
@@ -60,6 +44,26 @@ public class ExpressionEvaluator(
         } catch (ex: Exception) {
             telemetry.onExpressionError(templateId, rawExpression, ex.message ?: "Expression evaluation error")
             false
+        }
+    }
+
+    private fun tick() {
+        steps++
+        if (steps > maxSteps) throw StepLimitExceeded()
+    }
+
+    private fun evalValue(node: ExprNode, context: DataContext): Any? {
+        tick()
+        return when (node) {
+            is ExprNode.BoolLiteral -> node.value
+            is ExprNode.NumberLiteral -> node.value
+            is ExprNode.StringLiteral -> node.value
+            ExprNode.NullLiteral -> null
+            is ExprNode.PathRef -> unwrapJson(context.resolve(node.path))
+            is ExprNode.Not -> !isTruthy(evalValue(node.operand, context))
+            is ExprNode.And -> isTruthy(evalValue(node.left, context)) && isTruthy(evalValue(node.right, context))
+            is ExprNode.Or -> isTruthy(evalValue(node.left, context)) || isTruthy(evalValue(node.right, context))
+            is ExprNode.Compare -> compare(evalValue(node.left, context), node.op, evalValue(node.right, context))
         }
     }
 

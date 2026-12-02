@@ -10,7 +10,11 @@ public data class TemplateCacheKey(
 
 /**
  * Pure-Kotlin LRU cache for `commonMain` (no JVM-only LinkedHashMap accessOrder constructor).
- * Kuikly runs on a single UI/logic thread, so no platform locks are needed.
+ *
+ * **Thread confinement**: not thread-safe — all engine entry points (`KweaveEngine`, `KweaveCardController`,
+ * `KweaveFeedPreEvaluator`, `KweaveTemplateStore`) must be called from a single thread, matching
+ * Kuikly's single UI/logic-thread model. Do not invoke pre-evaluation or data updates from background
+ * threads; marshal results back to the UI thread instead.
  */
 public class TemplateCache<V : Any>(
     private val maxCapacity: Int = 64,

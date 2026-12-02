@@ -86,7 +86,8 @@ public object KweaveNodeSerializer : KSerializer<KweaveNode> {
         val fallback = element["fallback"]?.let {
             runCatching { json.decodeFromJsonElement(KweaveNodeSerializer, it) }.getOrNull()
         }
-        val props = JsonObject(element.filterKeys { it !in reservedMetaKeys })
+        val props = LinkedHashMap<String, JsonElement>()
+        element.forEach { (k, v) -> if (k !in reservedMetaKeys) props[k] = v }
         val slots = LinkedHashMap<String, KweaveNode>()
         for ((k, v) in props) {
             if (v is JsonObject) {
@@ -104,9 +105,14 @@ public object KweaveNodeSerializer : KSerializer<KweaveNode> {
                 }
             }
         }
+        // Extracted slots are dropped from props: carrying the same node JSON in both places
+        // double-compiles it and leaks raw template JSON into evaluated business props.
+        for (slotKey in slots.keys) {
+            props.remove(slotKey)
+        }
         return SemanticNode(
             type = type,
-            props = props,
+            props = JsonObject(props),
             slots = slots,
             visible = visible,
             action = action,

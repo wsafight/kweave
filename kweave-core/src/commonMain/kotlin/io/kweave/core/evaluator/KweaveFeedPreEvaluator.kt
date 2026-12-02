@@ -22,6 +22,12 @@ public data class FeedCardRequest(
  *
  * Pre-evaluates immutable [EvaluateResult] trees ahead of viewport entry so the UI thread
  * can mount ready-to-render [EvaluatedNode] trees with minimal main-thread work.
+ *
+ * **Thread confinement**: shares the engine's single-thread contract — do NOT call [preEvaluate]
+ * from a background worker while the UI thread uses the same engine instance; the backing
+ * [io.kweave.core.cache.TemplateCache] is unsynchronized. Pre-evaluate on the UI thread during
+ * idle slots, or use a dedicated engine instance per thread (results are immutable and freely
+ * shareable once produced).
  */
 public class KweaveFeedPreEvaluator(
     private val engine: KweaveEngine,

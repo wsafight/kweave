@@ -9,13 +9,24 @@ public data class CompiledAction(
     val fallbackUrl: CompiledTemplateString?,
     val name: String?,
     val params: Map<String, CompiledJsonValue>,
-)
+) {
+    /**
+     * Per-evaluator memo of the fully static evaluation outcome, keyed by security-policy identity.
+     * Only populated when every field is free of interpolation; single-threaded access assumed.
+     */
+    internal var staticEvalMemo: StaticEvalMemo? = null
+}
 
 public data class CompiledTrack(
     val spm: CompiledTemplateString,
     val eventId: CompiledTemplateString?,
     val params: Map<String, CompiledJsonValue>,
-)
+) {
+    internal var staticEvalMemo: StaticEvalMemo? = null
+}
+
+/** Memoized evaluation result for a fully static [CompiledAction]/[CompiledTrack]; null [policy] means policy-independent (tracks). */
+internal class StaticEvalMemo(val policy: Any?, val result: Any?)
 
 public data class CompiledRepeat(
     val sourcePath: DataPath,
@@ -62,6 +73,11 @@ public data class CompiledNode(
     val compiledSemanticProps: Map<String, CompiledJsonValue>,
     val compiledSlots: Map<String, CompiledNode> = emptyMap(),
     val compiledEnabled: CompiledVisible = CompiledVisible.AlwaysTrue,
+    /**
+     * Pre-built [kotlinx.serialization.json.JsonObject] for semantic props when every entry is fully static,
+     * eliminating per-evaluation map rebuilding. `null` when any prop requires data-bound interpolation.
+     */
+    val staticSemanticPropsJson: kotlinx.serialization.json.JsonObject? = null,
 )
 
 public data class CompiledTemplate(

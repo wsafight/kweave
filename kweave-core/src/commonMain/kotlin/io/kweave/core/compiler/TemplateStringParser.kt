@@ -24,8 +24,8 @@ public data class CompiledTemplateString(
     val raw: String,
     val segments: List<TemplateSegment>,
 ) {
-    public val isStatic: Boolean
-        get() = segments.all { it is TemplateSegment.Literal }
+    /** Precomputed at construction: hot paths query this for every interpolated string. */
+    public val isStatic: Boolean = segments.all { it is TemplateSegment.Literal }
 }
 
 /**

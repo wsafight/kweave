@@ -42,3 +42,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile iOS Simulator targets
         run: ./gradlew :kweave-core:compileKotlinIosSimulatorArm64 :kweave-kuikly-core:compileKotlinIosSimulatorArm64 :kweave-components:compileKotlinIosSimulatorArm64 :kweave-kuikly-compose:compileKotlinIosSimulatorArm64 --console=plain
+      - name: Run iOS Simulator tests (core + components)
+        run: ./gradlew :kweave-core:iosSimulatorArm64Test :kweave-components:iosSimulatorArm64Test :kweave-dsl-builder:iosSimulatorArm64Test --console=plain

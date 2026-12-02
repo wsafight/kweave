@@ -1,7 +1,68 @@
 package io.kweave.core.evaluator
 
 import io.kweave.core.contract.ResponsiveColumns
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+private const val FP_MUL: Long = -7046029254386353131L // 0x9E3779B97F4A7C15 golden-gamma mix constant
+
+internal fun fpMix(acc: Long, v: Long): Long = (acc xor v) * FP_MUL
+
+internal fun fpStr(s: String?): Long = (s?.hashCode() ?: 0).toLong()
+
+internal fun fpBool(b: Boolean): Long = if (b) 0x1EE7L else 0x0EEFL
+
+internal fun fpFloat(f: Float?): Long = f?.toBits()?.toLong() ?: 0L
+
+internal fun fpAction(a: EvaluatedAction?): Long = when (a) {
+    null -> 0L
+    is EvaluatedAction.Navigate -> fpMix(fpMix(1L, fpStr(a.url)), fpStr(a.fallbackUrl))
+    is EvaluatedAction.Dispatch -> fpMix(fpMix(2L, fpStr(a.name)), fpShallowJson(a.params))
+}
+
+internal fun fpTrack(t: EvaluatedTrack?): Long = when (t) {
+    null -> 0L
+    else -> fpMix(fpMix(fpStr(t.spm), fpStr(t.eventId)), fpShallowJson(t.params))
+}
+
+/**
+ * Order-sensitive rolling fingerprint over child nodes, computed in O(childCount)
+ * because children expose their own pre-computed [EvaluatedNode.contentFingerprint].
+ */
+internal fun fpChildren(children: List<EvaluatedNode>): Long {
+    var acc = children.size.toLong()
+    for (i in children.indices) acc = fpMix(acc, children[i].contentFingerprint)
+    return acc
+}
+
+internal fun fpSlots(slots: Map<String, EvaluatedNode>): Long {
+    var acc = slots.size.toLong()
+    for ((k, v) in slots) acc = fpMix(fpMix(acc, fpStr(k)), v.contentFingerprint)
+    return acc
+}
+
+/**
+ * Shallow fingerprint of a JSON object: keys, primitive contents, and container sizes/tags only.
+ * Deeply nested mutations still fall back to structural equality; hot scalar props (amount, title) get the fast path.
+ */
+internal fun fpShallowJson(obj: JsonObject): Long {
+    var acc = obj.size.toLong()
+    for ((k, v) in obj) {
+        acc = fpMix(acc, fpStr(k))
+        acc = fpMix(
+            acc,
+            when (v) {
+                is JsonPrimitive -> fpMix(3L, fpStr(v.content))
+                is JsonObject -> fpMix(4L, v.size.toLong())
+                is JsonArray -> fpMix(5L, v.size.toLong())
+                is JsonNull -> 6L
+            },
+        )
+    }
+    return acc
+}
 
 /**
  * Validated, data-bound declarative action ready for host dispatch.
@@ -49,6 +110,15 @@ public sealed interface EvaluatedNode {
     public val flex: Float?
         get() = null
 
+    /**
+     * Cheap content fingerprint of this subtree, computed incrementally during evaluation.
+     * Different fingerprints guarantee structurally different trees; equal fingerprints require
+     * a full equality check before concluding the trees are identical (only hot scalar values and
+     * shallow JSON props participate in the mix).
+     */
+    public val contentFingerprint: Long
+        get() = 0L
+
     public data class Column(
         override val key: String,
         val padding: String?,
@@ -70,6 +140,7 @@ public sealed interface EvaluatedNode {
         override val flex: Float? = null,
     ) : EvaluatedNode {
         override val type: String = "column"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpChildren(children)), fpAction(action)), fpTrack(track))
     }
 
     public data class Row(
@@ -93,6 +164,7 @@ public sealed interface EvaluatedNode {
         override val flex: Float? = null,
     ) : EvaluatedNode {
         override val type: String = "row"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpChildren(children)), fpAction(action)), fpTrack(track))
     }
 
     public data class Stack(
@@ -113,6 +185,7 @@ public sealed interface EvaluatedNode {
         override val flex: Float? = null,
     ) : EvaluatedNode {
         override val type: String = "stack"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpChildren(children)), fpAction(action)), fpTrack(track))
     }
 
     public data class ScrollRow(
@@ -127,6 +200,7 @@ public sealed interface EvaluatedNode {
         override val track: EvaluatedTrack? = null,
     ) : EvaluatedNode {
         override val type: String = "scrollRow"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpChildren(children)), fpAction(action)), fpTrack(track))
     }
 
     public data class Carousel(
@@ -140,6 +214,7 @@ public sealed interface EvaluatedNode {
         override val track: EvaluatedTrack? = null,
     ) : EvaluatedNode {
         override val type: String = "carousel"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpChildren(children)), fpAction(action)), fpTrack(track))
     }
 
     public data class Grid(
@@ -153,6 +228,7 @@ public sealed interface EvaluatedNode {
         override val track: EvaluatedTrack? = null,
     ) : EvaluatedNode {
         override val type: String = "grid"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpChildren(children)), fpAction(action)), fpTrack(track))
     }
 
     public data class Image(
@@ -171,6 +247,7 @@ public sealed interface EvaluatedNode {
         override val flex: Float? = null,
     ) : EvaluatedNode {
         override val type: String = "image"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpMix(fpMix(fpStr(type), fpStr(src)), fpStr(accessibilityLabel)), fpFloat(width)), fpAction(action)), fpTrack(track))
     }
 
     public data class Text(
@@ -189,6 +266,7 @@ public sealed interface EvaluatedNode {
         override val flex: Float? = null,
     ) : EvaluatedNode {
         override val type: String = "text"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpMix(fpStr(type), fpStr(text)), fpStr(accessibilityLabel)), fpAction(action)), fpTrack(track))
     }
 
     public data class RichText(
@@ -203,6 +281,11 @@ public sealed interface EvaluatedNode {
         override val flex: Float? = null,
     ) : EvaluatedNode {
         override val type: String = "richText"
+        override val contentFingerprint: Long = run {
+            var acc = fpStr(type)
+            for (i in spans.indices) acc = fpMix(acc, fpStr(spans[i].text))
+            fpMix(fpMix(acc, fpAction(action)), fpTrack(track))
+        }
     }
 
     public data class Button(
@@ -219,6 +302,7 @@ public sealed interface EvaluatedNode {
         override val flex: Float? = null,
     ) : EvaluatedNode {
         override val type: String = "button"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpMix(fpStr(type), fpStr(text)), fpBool(enabled)), fpAction(action)), fpTrack(track))
     }
 
     public data class Badge(
@@ -232,6 +316,7 @@ public sealed interface EvaluatedNode {
         override val track: EvaluatedTrack? = null,
     ) : EvaluatedNode {
         override val type: String = "badge"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpStr(text)), fpAction(action)), fpTrack(track))
     }
 
     public data class Progress(
@@ -244,6 +329,7 @@ public sealed interface EvaluatedNode {
         override val track: EvaluatedTrack? = null,
     ) : EvaluatedNode {
         override val type: String = "progress"
+        override val contentFingerprint: Long = fpMix(fpMix(fpMix(fpStr(type), fpFloat(value)), fpAction(action)), fpTrack(track))
     }
 
     public data class Divider(
@@ -255,6 +341,7 @@ public sealed interface EvaluatedNode {
         override val track: EvaluatedTrack? = null,
     ) : EvaluatedNode {
         override val type: String = "divider"
+        override val contentFingerprint: Long = fpMix(fpMix(fpStr(type), fpAction(action)), fpTrack(track))
     }
 
     public data class Spacer(
@@ -264,6 +351,7 @@ public sealed interface EvaluatedNode {
         override val track: EvaluatedTrack? = null,
     ) : EvaluatedNode {
         override val type: String = "spacer"
+        override val contentFingerprint: Long = fpMix(fpMix(fpStr(type), fpAction(action)), fpTrack(track))
     }
 
     /**
@@ -277,5 +365,10 @@ public sealed interface EvaluatedNode {
         val slots: Map<String, EvaluatedNode> = emptyMap(),
         override val action: EvaluatedAction? = null,
         override val track: EvaluatedTrack? = null,
-    ) : EvaluatedNode
+    ) : EvaluatedNode {
+        override val contentFingerprint: Long = fpMix(
+            fpMix(fpMix(fpMix(fpStr(type), fpShallowJson(props)), fpSlots(slots)), fpAction(action)),
+            fpTrack(track),
+        )
+    }
 }

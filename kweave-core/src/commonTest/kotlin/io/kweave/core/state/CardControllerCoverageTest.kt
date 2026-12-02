@@ -140,8 +140,10 @@ class CardControllerCoverageTest {
         controller.bind(tpl, "{}", nowEpochMillis = 42_000L)
         assertEquals("42000", renderedText(controller.state))
 
-        // Hot update without explicit now falls back to the engine clock
-        controller.updateDataJson("{}", nowEpochMillis = null)
+        // Hot update without explicit now falls back to the engine clock.
+        // (Payload differs here because identical payloads are short-circuited unless
+        //  a deliberate time refresh is signalled via an explicit nowEpochMillis.)
+        controller.updateDataJson("""{"tick":1}""", nowEpochMillis = null)
         assertEquals("1000", renderedText(controller.state))
 
         // Hot update with explicit now wins again

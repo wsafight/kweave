@@ -59,6 +59,12 @@ public sealed interface EvaluateResult {
  * Implements a two-stage pipeline:
  * 1. **Cold path**: `JSON -> CompiledTemplate` cached in an LRU [TemplateCache] by `(templateId, templateHash)`.
  * 2. **Hot path**: `CompiledTemplate + DataContext -> EvaluatedNode` for O(N) reactive rendering.
+ *
+ * **Thread confinement**: a [KweaveEngine] instance (and everything built on it — controllers,
+ * feed pre-evaluators, template stores) is single-threaded. Evaluate on the same thread that
+ * consumes the result, typically the Kuikly UI/logic thread. Evaluate results are immutable and
+ * safe to hand across threads, but calling the engine itself from multiple threads corrupts
+ * internal caches.
  */
 public class KweaveEngine private constructor(
     private val themeProvider: () -> KweaveTheme,
@@ -255,7 +261,21 @@ public class KweaveEngine private constructor(
             hash = hash xor input[i].code.toLong()
             hash *= 1099511628211L // 0x100000001b3
         }
+        // Fold payload length into the digest and apply a murmur3-style finalizer: content-hash
+        // cache keys without an explicit templateHash must not silently alias distinct templates.
+        hash = hash xor input.length.toLong()
+        hash = fmix64(hash)
         return hash.toULong().toString(16).padStart(16, '0')
+    }
+
+    private fun fmix64(input: Long): Long {
+        var k = input
+        k = k xor (k ushr 33)
+        k *= -49064778989728563L // 0xff51afd7ed558ccd
+        k = k xor (k ushr 33)
+        k *= -4265267296055464877L // 0xc4ceb9fe1a85ec53
+        k = k xor (k ushr 33)
+        return k
     }
 
     public class Builder {
